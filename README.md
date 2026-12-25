@@ -15,20 +15,38 @@ operations return explicit errors so applications can use another implementation
 
 ## Build
 
-Requires CMake 3.20+, a C++17 compiler, a Vulkan loader and Vulkan development
+Requires CMake 3.23+, a C++17 compiler, a Vulkan loader and Vulkan development
 headers containing `VK_KHR_cooperative_matrix`. Shaders are embedded; normal
-library builds require no shader compiler or CUDA.
+library builds require no shader compiler or CUDA. Tests require Python 3.9+;
+consumers can configure `-DBUILD_TESTING=OFF`.
 
 ```sh
-cmake -S library -B build/library -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="$PWD/build/install"
-cmake --build build/library -j 4
-ctest --test-dir build/library --output-on-failure
-cmake --install build/library
+cmake --preset release
+cmake --build --preset release -j 4
+ctest --preset release
+cmake --install build/release
 ```
 
-CPU tests need no GPU. Run `build/library/origami_vulkan_example` explicitly on
-the supported GPU for padded TN/NT, Stream-K and caller-owned buffer checks.
+Presets use Ninja and install under `build/install/release`. There are also
+`debug`, `coverage`, `sanitizers` and opt-in `gpu` presets. Configure from the
+repository root; [building and embedding](docs/building.md) documents options,
+custom SDK paths and commands for other generators.
+
+CPU tests need no GPU. Run
+`build/release/library/examples/origami_vulkan_example` explicitly on the supported
+GPU for padded TN/NT, Stream-K and caller-owned buffer checks.
+
+## Tests and language ports
+
+The [conformance suite](tests/README.md) supplies versioned JSON fixtures,
+independent mathematical oracles and a JSON Lines adapter contract. A Rust or other
+language implementation can run the same 1,137 behavioral cases without C++ test
+bindings, including exported request/response replay. CPU CI also checks sanitizer
+results, production-source coverage and eight deliberate bug mutations.
+
+Opt-in GPU tests execute all 46 configurations in whole-tile and split-tile modes,
+plus dense random and special-value cases. See the test guide for reproducible
+commands, the porting protocol and the limits of each kind of coverage.
 
 ## Use
 

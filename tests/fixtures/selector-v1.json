@@ -1,0 +1,631 @@
+{
+  "protocol": 1,
+  "profile": "sm75-v0.1-synthetic-costs",
+  "description": "Pinned reference-selection behavior; reviewed independently for layout, legality and extents. Intentional selector/profile changes require explicit fixture review.",
+  "cases": [
+    {
+      "name": "golden/TN/96x32x640/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 122880,
+          "b_bytes": 40960,
+          "c_bytes": 12288,
+          "depth_u": 128,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 6,
+          "kernel": "TN_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/32x32x8192/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 64,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 60,
+          "kernel": "TN_m16n32k64_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 2,
+          "workspace_bytes": 135168
+        }
+      }
+    },
+    {
+      "name": "golden/TN/256x128x512/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 256,
+          "n": 128,
+          "k": 512,
+          "orientation": "TN"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 262144,
+          "b_bytes": 131072,
+          "c_bytes": 131072,
+          "depth_u": 128,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 64,
+          "kernel": "TN_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/512x256x1536/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 512,
+          "n": 256,
+          "k": 1536,
+          "orientation": "TN"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 1572864,
+          "b_bytes": 786432,
+          "c_bytes": 524288,
+          "depth_u": 64,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 32,
+          "kernel": "TN_m64n64k64_w2x2",
+          "m": 64,
+          "n": 64,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/zero-workspace/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "warm_cache": false,
+        "workspace_limit": 0
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 128,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 2,
+          "kernel": "TN_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/96x32x640/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 122880,
+          "b_bytes": 40960,
+          "c_bytes": 12288,
+          "depth_u": 128,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 6,
+          "kernel": "TN_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/32x32x8192/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 64,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 60,
+          "kernel": "TN_m16n32k64_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 2,
+          "workspace_bytes": 135168
+        }
+      }
+    },
+    {
+      "name": "golden/TN/256x128x512/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 256,
+          "n": 128,
+          "k": 512,
+          "orientation": "TN"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 262144,
+          "b_bytes": 131072,
+          "c_bytes": 131072,
+          "depth_u": 128,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 64,
+          "kernel": "TN_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/512x256x1536/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 512,
+          "n": 256,
+          "k": 1536,
+          "orientation": "TN"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 1572864,
+          "b_bytes": 786432,
+          "c_bytes": 524288,
+          "depth_u": 64,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 32,
+          "kernel": "TN_m64n64k64_w2x2",
+          "m": 64,
+          "n": 64,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/TN/zero-workspace/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "warm_cache": true,
+        "workspace_limit": 0
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 128,
+          "extrapolated": false,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 2,
+          "kernel": "TN_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/96x32x640/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 122880,
+          "b_bytes": 40960,
+          "c_bytes": 12288,
+          "depth_u": 128,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 6,
+          "kernel": "NT_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/32x32x8192/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 64,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 60,
+          "kernel": "NT_m16n32k64_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 2,
+          "workspace_bytes": 135168
+        }
+      }
+    },
+    {
+      "name": "golden/NT/256x128x512/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 256,
+          "n": 128,
+          "k": 512,
+          "orientation": "NT"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 262144,
+          "b_bytes": 131072,
+          "c_bytes": 131072,
+          "depth_u": 128,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 64,
+          "kernel": "NT_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/512x256x1536/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 512,
+          "n": 256,
+          "k": 1536,
+          "orientation": "NT"
+        },
+        "warm_cache": false
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 1572864,
+          "b_bytes": 786432,
+          "c_bytes": 524288,
+          "depth_u": 64,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 32,
+          "kernel": "NT_m64n64k64_w2x2",
+          "m": 64,
+          "n": 64,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/zero-workspace/warm0",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "warm_cache": false,
+        "workspace_limit": 0
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 128,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 2,
+          "kernel": "NT_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/96x32x640/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 122880,
+          "b_bytes": 40960,
+          "c_bytes": 12288,
+          "depth_u": 128,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 6,
+          "kernel": "NT_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/32x32x8192/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 64,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 60,
+          "kernel": "NT_m16n32k64_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 2,
+          "workspace_bytes": 135168
+        }
+      }
+    },
+    {
+      "name": "golden/NT/256x128x512/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 256,
+          "n": 128,
+          "k": 512,
+          "orientation": "NT"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 262144,
+          "b_bytes": 131072,
+          "c_bytes": 131072,
+          "depth_u": 128,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 64,
+          "kernel": "NT_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/512x256x1536/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 512,
+          "n": 256,
+          "k": 1536,
+          "orientation": "NT"
+        },
+        "warm_cache": true
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 1572864,
+          "b_bytes": 786432,
+          "c_bytes": 524288,
+          "depth_u": 64,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 32,
+          "kernel": "NT_m64n64k64_w2x2",
+          "m": 64,
+          "n": 64,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    },
+    {
+      "name": "golden/NT/zero-workspace/warm1",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "warm_cache": true,
+        "workspace_limit": 0
+      },
+      "property": "selection",
+      "expect": {
+        "status": "ok",
+        "result": {
+          "a_bytes": 524288,
+          "b_bytes": 524288,
+          "c_bytes": 4096,
+          "depth_u": 128,
+          "extrapolated": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "groups": 2,
+          "kernel": "NT_m16n32k128_w1x1",
+          "m": 16,
+          "n": 32,
+          "split_tiles": 0,
+          "workspace_bytes": 0
+        }
+      }
+    }
+  ]
+}

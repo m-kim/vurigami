@@ -15,12 +15,14 @@ extrapolation. Neither portability nor an 80%-of-native guarantee is implied.
 
 ## Build and install
 
+Run from the repository root (CMake 3.23+):
+
 ```sh
-cmake -S library -B build/library -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$PWD/build/library-install"
-cmake --build build/library -j 4
-ctest --test-dir build/library --output-on-failure
-cmake --install build/library
+cmake --build build/release -j 4
+ctest --test-dir build/release --output-on-failure
+cmake --install build/release
 ```
 
 A Vulkan development package and C++17 compiler are required. SPIR-V is embedded
@@ -28,6 +30,8 @@ in the library: normal builds and consumer builds require neither a shader
 compiler nor CUDA. The Vulkan driver compiles pipelines during preparation.
 If the Vulkan SDK is installed in a custom location, configure CMake's Vulkan
 include/library paths or its SDK environment as appropriate for that installation.
+Tests additionally require Python 3.9+ (standard library only); disable them with
+`-DBUILD_TESTING=OFF` when building only the installed library.
 
 Consumers use the installed package:
 
@@ -135,10 +139,14 @@ existing GPU conversion shader before the FP16 GEMM; weights stay in place.
 Unsupported shapes, quantized operations and decode retain the existing paths.
 The first integration keeps llama.cpp's existing fallback shader catalog.
 
-Run `build/library/origami_vulkan_example` explicitly on the supported GPU. It
+Run `build/release/library/examples/origami_vulkan_example` explicitly on the supported GPU. It
 checks TN/NT, padded layouts, nonzero offsets, NaN-poisoned output, CPU references,
 guards, immutable bindings, workspace budgets and Stream-K reduction.
-The CPU test and installed-consumer link test do not require a GPU.
+The [language-neutral conformance suite](../tests/README.md) runs 1,137 CPU behavioral
+cases without a GPU. Its [JSON Lines protocol](../tests/PROTOCOL.md), reviewed fixtures
+and independent mathematical oracles can validate a future language port. Optional
+GPU tests execute all 46 shader configurations; sanitizer, coverage and mutation
+commands are in the test guide. The installed-consumer link test also needs no GPU.
 See [the validation summary](../docs/validation.md) for the recorded scope and
 limitations. Detailed local experiment data is outside the source distribution.
 

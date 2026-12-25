@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vurigami:test-adapter:1",
+  "title": "Vurigami test adapter version 1 envelopes",
+  "description": "Common wire envelope. Operation semantics and optional test seams are specified in PROTOCOL.md; fixtures and the runners enforce their behavioral contract.",
+  "oneOf": [{"$ref": "#/$defs/request"}, {"$ref": "#/$defs/response"}],
+  "$defs": {
+    "u32": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "u64": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "id": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/u64"}]},
+    "problem": {
+      "type": "object", "required": ["m", "n", "k"],
+      "properties": {
+        "m": {"$ref": "#/$defs/u32"}, "n": {"$ref": "#/$defs/u32"},
+        "k": {"$ref": "#/$defs/u32"}, "lda": {"$ref": "#/$defs/u32"},
+        "ldb": {"$ref": "#/$defs/u32"}, "ldc": {"$ref": "#/$defs/u32"},
+        "orientation": {"type": "string", "description": "TN or NT; other strings are negative API test inputs."}
+      }
+    },
+    "buffer": {
+      "type": "object", "properties": {
+        "buffer": {"$ref": "#/$defs/u64"}, "offset": {"$ref": "#/$defs/u64"},
+        "bytes": {"$ref": "#/$defs/u64"}
+      }
+    },
+    "request": {
+      "type": "object", "required": ["protocol", "id", "op"],
+      "not": {"required": ["status"]},
+      "properties": {
+        "protocol": {"const": 1}, "id": {"$ref": "#/$defs/id"},
+        "op": {"enum": ["capabilities", "catalog", "empty", "plan", "bind", "record", "moved_context", "parallel_prepare", "enumerate", "make_plan", "rank", "gemm"]},
+        "problem": {"$ref": "#/$defs/problem"}, "workspace_limit": {"$ref": "#/$defs/u64"},
+        "warm_cache": {"type": "boolean"}, "environment": {"type": "object"},
+        "bindings": {"type": "array", "items": {"type": "object", "properties": {
+          "a": {"$ref": "#/$defs/buffer"}, "b": {"$ref": "#/$defs/buffer"},
+          "c": {"$ref": "#/$defs/buffer"}, "workspace": {"$ref": "#/$defs/buffer"}
+        }}}
+      }
+    },
+    "response": {
+      "type": "object", "required": ["protocol", "id", "status"],
+      "properties": {
+        "protocol": {"const": 1}, "id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "status": {"enum": ["ok", "unsupported_device", "unsupported_operation", "invalid_argument", "vulkan_error", "adapter_error"]},
+        "result": {}, "message": {"type": "string"},
+        "audit": {"type": "object", "required": ["live", "created", "destroyed", "calls", "events"], "properties": {
+          "live": {"$ref": "#/$defs/u64"}, "created": {"type": "object"},
+          "destroyed": {"type": "object"}, "calls": {"type": "object"},
+          "events": {"type": "array", "items": {"type": "object", "required": ["kind"]}}
+        }}
+      },
+      "allOf": [{"if": {"properties": {"status": {"const": "ok"}}}, "then": {"required": ["result"]}}]
+    }
+  }
+}

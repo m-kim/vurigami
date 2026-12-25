@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.23)
 project(OrigamiInstalledConsumer LANGUAGES CXX)
 find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
 add_executable(installed_consumer main.cpp)

@@ -1,0 +1,45 @@
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+find_package(Threads REQUIRED)
+
+set(library_source_dir "${Vurigami_SOURCE_DIR}/library")
+
+add_executable(origami_contract contract.cpp)
+target_link_libraries(origami_contract PRIVATE Origami::Vulkan)
+vurigami_configure_target(origami_contract)
+add_test(NAME origami_contract COMMAND origami_contract)
+
+add_executable(vurigami_test_adapter adapters/cpp.cpp support/mock_vulkan.cpp)
+target_include_directories(vurigami_test_adapter PRIVATE
+    support "${library_source_dir}/src" "${library_source_dir}/src/internal"
+    "${library_source_dir}/src/internal/tn" "${library_source_dir}/src/internal/nt"
+)
+target_link_libraries(vurigami_test_adapter PRIVATE Origami::Vulkan Threads::Threads)
+vurigami_configure_target(vurigami_test_adapter)
+
+add_test(NAME vurigami_conformance COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conformance/run.py"
+    --adapter $<TARGET_FILE:vurigami_test_adapter>
+)
+set_tests_properties(vurigami_conformance PROPERTIES TIMEOUT 180 LABELS cpu)
+add_test(NAME vurigami_oracles_and_protocol COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conformance/test_protocol.py"
+    $<TARGET_FILE:vurigami_test_adapter>
+)
+set_tests_properties(origami_contract vurigami_oracles_and_protocol PROPERTIES LABELS cpu TIMEOUT 60)
+
+if(VURIGAMI_GPU_TESTS)
+    add_executable(vurigami_gpu_adapter adapters/gpu.cpp)
+    target_include_directories(vurigami_gpu_adapter PRIVATE
+        support "${library_source_dir}/examples" "${library_source_dir}/src"
+    )
+    target_link_libraries(vurigami_gpu_adapter PRIVATE Origami::Vulkan)
+    vurigami_configure_target(vurigami_gpu_adapter)
+    add_test(NAME vurigami_gpu_shaders COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/conformance/gpu.py"
+        --adapter $<TARGET_FILE:vurigami_gpu_adapter>
+        --report "${Vurigami_BINARY_DIR}/gpu-conformance.json"
+    )
+    set_tests_properties(vurigami_gpu_shaders PROPERTIES LABELS gpu TIMEOUT 900)
+    add_test(NAME vurigami_gpu_public_api COMMAND origami_vulkan_example)
+    set_tests_properties(vurigami_gpu_public_api PROPERTIES LABELS gpu TIMEOUT 180)
+endif()

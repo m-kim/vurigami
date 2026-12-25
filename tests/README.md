@@ -1,0 +1,136 @@
+# Vurigami conformance tests
+
+The tests define behavior outside the C++ implementation. Versioned JSON fixtures,
+a JSON Lines adapter protocol and independent Python mathematical oracles are the
+contract for a future Rust or other language implementation. Python 3.9+ is a test
+dependency only; the installed library has no Python dependency.
+
+## Run on a machine without a GPU
+
+```sh
+cmake --preset debug
+cmake --build --preset debug -j 4
+ctest --preset debug
+```
+
+Install Vulkan development headers and the loader first. No physical GPU, shader
+compiler, model download or external Python package is needed. Run from the
+repository root; presets require Ninja. The maintained root build uses `library/`,
+`tests/` and `cmake/` independently of the historical experiment sources.
+`BUILD_TESTING=OFF` removes the test/Python dependency for consumers.
+See [build options](../docs/building.md) for other generators and embedding.
+
+The CPU suite contains 1,137 cases: 195 reviewed API/failure fixtures, 20 pinned
+selector snapshots and 922 generated checks with a fixed seed and exhaustive small
+partition boundaries. It exercises the actual library against a Vulkan test double:
+
+* Device/feature eligibility, unsupported shapes and layouts, index/descriptor
+  limits, buffer extents, offsets and writable aliasing.
+* All 46 configurations, selection with warm/cold cache and workspace budgets,
+  Stream-K interval coverage, partial counts, slot bounds and public TN/NT axes.
+* Actual recorded descriptors, specialization constants, full subgroup requests,
+  push constants, grids and compute/reduction barrier order.
+* Immutable bindings, repeated recording, owner release, concurrent preparation,
+  pipeline cache reuse, allocation failures and resource cleanup.
+
+Seven additional unit tests check hand-computed mathematical examples and the
+adapter's wire boundary. The original public empty-object contract test remains.
+The mock does not execute shaders or establish GPU synchronization correctness.
+
+## Port to another language
+
+Implement the [version 1 protocol](PROTOCOL.md) in an executable that reads one
+JSON request per line and writes one JSON response per line. Then run the same
+fixtures and oracles without importing the C++ implementation:
+
+```sh
+python3 tests/conformance/run.py --adapter /path/to/rust-adapter \
+  --report build/rust-conformance.json
+python3 tests/conformance/test_protocol.py /path/to/rust-adapter
+```
+
+For an implementation running in a separate build system or on another machine:
+
+```sh
+python3 tests/conformance/run.py --export-requests build/requests.jsonl
+/path/to/rust-adapter < build/requests.jsonl > build/responses.jsonl
+python3 tests/conformance/run.py --responses build/responses.jsonl \
+  --report build/replayed-conformance.json
+```
+
+Preserve integer arithmetic exactly, especially 64-bit buffer offsets. Request IDs
+match responses; result object key order is irrelevant. Vulkan handles are stable
+test tokens, not pointers to copy into another language. An adapter should call
+the port's real API and provide the same normalized observations through its test
+backend. Returning captured answers defeats the purpose of conformance.
+
+The independent oracles specify storage and work partitioning. The 20 selector
+snapshots pin the current SM75 profile, including NT's unfitted coefficients;
+they do not prove optimal performance. Intentional selector changes should update
+the profile label and reviewed snapshots, while keeping mathematical and API
+invariants intact. Do not regenerate expected results silently during a test run.
+
+## Execute the actual shaders
+
+GPU tests are opt-in and currently require the supported SM75 device `10de:1f15`.
+Install the Khronos validation layer for the validation run:
+
+```sh
+cmake -S . -B build/gpu-tests -DCMAKE_BUILD_TYPE=Release \
+  -DVURIGAMI_GPU_TESTS=ON
+cmake --build build/gpu-tests -j 4
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
+  ctest --test-dir build/gpu-tests -L gpu --output-on-failure
+```
+
+The numerical adapter executes all 46 embedded GEMM configurations in whole-tile
+and split-tile modes, including the shared reduction shader. Dense random inputs
+and special values bring the suite to 110 cases, each executed twice. It checks
+4,966,400 final output elements, input immutability, allocation guards and padded
+output rows. Output is poisoned before each execution; workspace is reused.
+The second execution's output is compared against the reference. A separate public
+API GPU test exercises 12 operations with 24 independent bindings.
+
+The GPU adapter also speaks JSON Lines, so a port can run
+`python3 tests/conformance/gpu.py --adapter /path/to/gpu-adapter` against
+the same numerical contract. Raw FP16 input and FP32 output bit patterns keep
+NaNs/infinities representable without nonstandard JSON numbers. See
+[numerics-v1.json](fixtures/numerics-v1.json) for tolerances. The finite tolerance
+permits subnormal flushing; this is not a promise of strict denormal preservation.
+Structured inputs use an exact factored reference; dense cases use a separate
+scalar FP16-to-double oracle. These are correctness tests, not performance gates.
+
+## Measure the tests themselves
+
+```sh
+cmake -S . -B build/coverage -DCMAKE_BUILD_TYPE=Debug -DVURIGAMI_ENABLE_COVERAGE=ON
+cmake --build build/coverage -j 4
+ctest --test-dir build/coverage --output-on-failure
+python3 tests/scripts/coverage.py --build build/coverage \
+  --minimum-lines 95 --report build/coverage/coverage.json
+python3 tests/scripts/mutations.py --report build/mutations.json
+
+cmake -S . -B build/sanitizers -DCMAKE_BUILD_TYPE=Debug -DVURIGAMI_ENABLE_SANITIZERS=ON
+cmake --build build/sanitizers -j 4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+  ctest --test-dir build/sanitizers --output-on-failure
+```
+
+Coverage currently requires GCC/gcov. The mutation runner accepts repeated
+`--cmake-arg=-DNAME=VALUE` settings for custom Vulkan SDK paths. It makes temporary
+source copies and introduces eight independent semantic bugs: workspace budget,
+operand bindings, output aliasing, omitted reduction, subgroup flag, dimensions,
+descriptor lifetime and Stream-K partition boundary. All eight must fail the
+conformance suite. The working source is never mutated.
+
+The recorded local run covered 263/264 executable production C++ lines (99.62%)
+and 646/844 gcov branches (76.54%) in a fresh run. Branch counts include compiler-generated
+exception paths. The uncovered line handles allocation failure during cache map
+insertion. Line coverage does not cover GLSL; physical GPU tests cover the shipped
+embedded shader configurations. Simulated Vulkan failures do not reproduce every
+real driver/device-loss behavior.
+
+Repository CI runs Debug/Release, installed-consumer, sanitizers, coverage and
+mutation checks. A separate manual workflow targets an explicitly labeled SM75
+self-hosted runner for GPU validation. A green CPU build alone says nothing about
+new vendors or device families; add their physical GPU runs with their profiles.

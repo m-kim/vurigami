@@ -1,0 +1,80 @@
+name: Library conformance
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        preset: [debug, release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan headers and loader
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev ninja-build
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} -j 2
+      - name: API, selector, scheduling and protocol conformance
+        run: ctest --preset ${{ matrix.preset }}
+      - name: Export and replay the language-port contract
+        run: |
+          python3 tests/conformance/run.py --export-requests build/requests.jsonl
+          build/${{ matrix.preset }}/tests/vurigami_test_adapter < build/requests.jsonl > build/responses.jsonl
+          python3 tests/conformance/run.py --responses build/responses.jsonl --report build/replay.json
+      - name: Install
+        run: cmake --install build/${{ matrix.preset }}
+      - name: Configure installed consumer
+        run: cmake -S tests/consumer -B build/consumer -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/install/${{ matrix.preset }}
+      - name: Build and run installed consumer
+        run: cmake --build build/consumer -j 2 && ./build/consumer/installed_consumer
+      - name: Verify embedded project isolation
+        run: |
+          cmake -S tests/embedding -B build/embedding
+          cmake --build build/embedding -j 2
+          ctest --test-dir build/embedding --output-on-failure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cpu-${{ matrix.preset }}
+          path: |
+            build/replay.json
+            build/${{ matrix.preset }}/Testing/Temporary/LastTest.log
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libvulkan-dev ninja-build
+      - run: cmake --preset sanitizers
+      - run: cmake --build --preset sanitizers -j 2
+      - name: Address, undefined behavior and leak checks
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: ctest --preset sanitizers
+
+  coverage-and-mutations:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libvulkan-dev ninja-build
+      - run: cmake --preset coverage
+      - run: cmake --build --preset coverage -j 2
+      - run: ctest --preset coverage
+      - name: Require at least 95 percent production line coverage
+        run: python3 tests/scripts/coverage.py --build build/coverage --minimum-lines 95 --report build/coverage.json
+      - name: Reject eight deliberate semantic regressions
+        run: python3 tests/scripts/mutations.py --report build/mutations.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-and-mutations
+          path: |
+            build/coverage.json
+            build/mutations.json
+            build/coverage/Testing/Temporary/LastTest.log

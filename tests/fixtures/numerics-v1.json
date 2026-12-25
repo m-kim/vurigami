@@ -1,0 +1,8 @@
+{
+  "protocol": 1,
+  "finite_tolerance": {"absolute": 0.003, "relative": 0.002},
+  "all_kernel_modes": ["whole_tiles", "split_tiles"],
+  "repeats": 2,
+  "dense_seeds": [7, 113, 2026, 14439],
+  "special_values": ["zero", "maximum_finite", "nan", "positive_infinity", "subnormal"]
+}

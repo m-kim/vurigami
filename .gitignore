@@ -1,5 +1,6 @@
 # Generated builds, packages and local dependencies
 /build/
+/CMakeUserPresets.json
 /.deps/
 /results/
 /third_party/

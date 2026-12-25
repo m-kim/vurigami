@@ -1,0 +1,36 @@
+{
+  "version": 4,
+  "cmakeMinimumRequired": {"major": 3, "minor": 23, "patch": 0},
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install/${presetName}",
+        "BUILD_TESTING": true
+      }
+    },
+    {"name": "debug", "inherits": "base", "displayName": "Debug and CPU tests", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}},
+    {"name": "release", "inherits": "base", "displayName": "Release and CPU tests", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
+    {"name": "coverage", "inherits": "debug", "cacheVariables": {"VURIGAMI_ENABLE_COVERAGE": true, "VURIGAMI_ENABLE_INSTALL": false}},
+    {"name": "sanitizers", "inherits": "debug", "cacheVariables": {"VURIGAMI_ENABLE_SANITIZERS": true, "VURIGAMI_ENABLE_INSTALL": false}},
+    {"name": "gpu", "inherits": "release", "cacheVariables": {"VURIGAMI_GPU_TESTS": true}}
+  ],
+  "buildPresets": [
+    {"name": "debug", "configurePreset": "debug"},
+    {"name": "release", "configurePreset": "release"},
+    {"name": "coverage", "configurePreset": "coverage"},
+    {"name": "sanitizers", "configurePreset": "sanitizers"},
+    {"name": "gpu", "configurePreset": "gpu"}
+  ],
+  "testPresets": [
+    {"name": "debug", "configurePreset": "debug", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "coverage", "configurePreset": "coverage", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "sanitizers", "configurePreset": "sanitizers", "environment": {"ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1", "UBSAN_OPTIONS": "halt_on_error=1"}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+    {"name": "gpu", "configurePreset": "gpu", "environment": {"VK_INSTANCE_LAYERS": "VK_LAYER_KHRONOS_validation", "VK_LAYER_VALIDATE_SYNC": "1"}, "filter": {"include": {"label": "gpu"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}}
+  ]
+}

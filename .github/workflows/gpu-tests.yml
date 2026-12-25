@@ -1,0 +1,30 @@
+name: Physical SM75 shader conformance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sm75:
+    runs-on: [self-hosted, linux, x64, vurigami-sm75]
+    timeout-minutes: 20
+    env:
+      VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+      VK_LAYER_VALIDATE_SYNC: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (runner supplies Vulkan SDK and Khronos validation layer)
+        run: cmake --preset gpu
+      - run: cmake --build --preset gpu -j 2
+      - name: All shader configurations and public API execution
+        run: ctest --preset gpu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sm75-gpu-conformance
+          path: |
+            build/gpu/gpu-conformance.json
+            build/gpu/gpu-conformance.stderr.txt
+            build/gpu/Testing/Temporary/LastTest.log
