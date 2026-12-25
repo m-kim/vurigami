@@ -1,0 +1,147 @@
+# Origami Vulkan library prototype
+
+An installable C++17 library that supplies GEMM shaders, Stream-K scheduling and
+kernel selection to an application that already uses Vulkan. The application
+supplies its device, buffers, workspace and command buffers. The library records
+GPU work without creating a queue, submitting commands, waiting, moving tensors
+or allocating operand memory.
+
+The initial validated package targets NVIDIA `10de:1f15` (SM75, RTX 2060 Mobile).
+Other devices return `Status::unsupported_device`. Vendor and device-family
+kernels and profiles are the intended extension point. This package retains
+the experiment's 23 configurations / 12 macrotiles per orientation. The TN
+selector uses the existing coefficients; NT coefficients remain an unfitted
+extrapolation. Neither portability nor an 80%-of-native guarantee is implied.
+
+## Build and install
+
+```sh
+cmake -S library -B build/library -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$PWD/build/library-install"
+cmake --build build/library -j 4
+ctest --test-dir build/library --output-on-failure
+cmake --install build/library
+```
+
+A Vulkan development package and C++17 compiler are required. SPIR-V is embedded
+in the library: normal builds and consumer builds require neither a shader
+compiler nor CUDA. The Vulkan driver compiles pipelines during preparation.
+If the Vulkan SDK is installed in a custom location, configure CMake's Vulkan
+include/library paths or its SDK environment as appropriate for that installation.
+
+Consumers use the installed package:
+
+```cmake
+find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
+target_link_libraries(my_application PRIVATE Origami::Vulkan)
+```
+
+Set `CMAKE_PREFIX_PATH` to the installation prefix. A consumer that already
+supplies a Vulkan loader must ensure it uses the same loader as this package.
+The current API is C++ and has no stable binary ABI promise; rebuild applications
+against the installed headers and library. Maintainers can regenerate embedded
+shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
+
+## Integration contract
+
+1. Call `origami::query(instance, physical_device)` before logical-device
+   creation. An unsupported result includes a reason and can route to another
+   implementation.
+2. Enable `VK_KHR_cooperative_matrix` and these device features:
+   `cooperativeMatrix`, `shaderFloat16`, `storageBuffer16BitAccess`,
+   `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, and `computeFullSubgroups`.
+   On Vulkan 1.2 also enable `VK_EXT_subgroup_size_control`; Vulkan 1.3 promotes
+   that extension. Use Vulkan 1.2 or
+   newer, with compute subgroups of size 32 and the queried 16x16x16 FP16/FP32
+   matrix mode. Do not override the subgroup size for Origami pipelines.
+3. Attach the existing instance, physical device and logical device. Declare
+   the features actually enabled; physical support alone does not enable them.
+4. Prepare a GEMM plan, allocate the reported workspace from the application's
+   memory allocator, and bind views of its buffers.
+5. Record the immutable invocation into a recording primary or secondary
+   compute-capable command buffer, outside a render pass. Submit normally.
+
+```cpp
+#include <origami/vulkan.hpp>
+
+origami::Context context({instance, physical, device,
+                         {true, true, true, true, true, true}, pipeline_cache});
+// Public column-major TN: A stored K x M, B stored K x N, C stored M x N.
+origami::Gemm description{M, N, K, lda, ldb, ldc, origami::Orientation::TN};
+auto plan = context.prepare(description, origami::PrepareOptions{32 * 1024 * 1024, false});
+auto invocation = plan.bind({a_view, b_view, c_view, workspace_view});
+// Record application's input dependencies first.
+invocation.record(command_buffer);
+// Record application's dependencies for output consumers afterwards.
+```
+
+See [examples/caller_owned.cpp](examples/caller_owned.cpp) for a complete device
+creation, allocation, command submission and CPU-checked execution example.
+
+`prepare()` performs selection and caches pipelines by kernel configuration.
+Reuse plans for repeated shapes. `bind()` allocates a descriptor set/pool, giving
+each invocation independent immutable bindings. Reuse invocations for stable
+buffer addresses; `record()` allocates nothing and performs no descriptor update.
+The application can prepare several invocations before recording any of them.
+
+`record()` inserts the compute-write to compute-read barrier required between
+Stream-K partials and reduction. External input/output dependencies and workspace
+reuse dependencies belong to the caller. It changes compute pipeline, descriptor
+set and push-constant state; bind application state again before another shader.
+Retain invocations, all borrowed buffers and the logical device until execution
+completes. Retain an invocation for as long as its command buffer may be replayed.
+Do not concurrently reuse writable output or workspace ranges. Different
+invocations can share workspace when ordered by an appropriate compute barrier.
+
+Each buffer must have `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT` and bound memory.
+View offsets must satisfy `minStorageBufferOffsetAlignment`; byte lengths must
+describe actual accessible ranges. The library checks required extents, offset
+alignment, descriptor limits and overlapping writable ranges on the same
+`VkBuffer`. The caller prevents aliasing through distinct Vulkan buffers bound
+to overlapping memory. Inputs may share read-only ranges. A zero-workspace plan
+ignores the workspace view and uses an unused internal descriptor alias of C.
+
+Context preparation is internally serialized for pipeline-cache access. An
+externally supplied `VkPipelineCache` still requires caller synchronization
+against other users. Immutable plans/invocations may be read concurrently;
+command buffers require the application's normal external synchronization.
+
+## Initial operation coverage
+
+* `C = op(A) * op(B)`, FP16 inputs, FP32 accumulation/output, alpha=1, beta=0.
+* Column-major TN and NT; all leading dimensions are in elements.
+* TN: `A[q + row*lda]`, `B[q + col*ldb]`.
+* NT: `A[row + q*lda]`, `B[col + q*ldb]`.
+* Output: `C[row + col*ldc]`. Padded leading dimensions are supported when legal.
+* Aligned full tiles: a shape must fit an available macrotile/DepthU and vector
+  alignment. Shape tails, decode GEMVs, BF16, quantized operands, batching,
+  arbitrary alpha/beta and epilogues are outside v0 coverage.
+* Stream-K is the scheduler for all plans. Whole-tile scheduling can yield zero
+  partials/workspace. A workspace budget of zero selects from those legal plans.
+* Tensor indexing is bounded to 32-bit shader limits; descriptors are additionally
+  bounded by the attached device's `maxStorageBufferRange`. Large tensors may
+  require application-level decomposition beyond this prototype.
+
+`origami::Error` supplies a `Status`. Applications can handle
+`unsupported_device`/`unsupported_operation` as fallback decisions. Invalid
+buffer descriptions and Vulkan failures have distinct status values.
+
+## llama.cpp adapter and validation
+
+[adapters/llama.cpp/README.md](adapters/llama.cpp/README.md) explains the isolated
+integration with a pinned llama.cpp checkout. It uses the actual
+Vulkan graph backend and caller-owned tensor buffers. FP32 activations use its
+existing GPU conversion shader before the FP16 GEMM; weights stay in place.
+Unsupported shapes, quantized operations and decode retain the existing paths.
+The first integration keeps llama.cpp's existing fallback shader catalog.
+
+Run `build/library/origami_vulkan_example` explicitly on the supported GPU. It
+checks TN/NT, padded layouts, nonzero offsets, NaN-poisoned output, CPU references,
+guards, immutable bindings, workspace budgets and Stream-K reduction.
+The CPU test and installed-consumer link test do not require a GPU.
+See [the validation summary](../docs/validation.md) for the recorded scope and
+limitations. Detailed local experiment data is outside the source distribution.
+
+Shader attribution is retained in [LICENSE.NVIDIA](LICENSE.NVIDIA) and the shader
+sources; library additions use [LICENSE](LICENSE). [provenance.json](provenance.json)
+records the extraction sources. Historical frozen experiment files are preserved.

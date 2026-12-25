@@ -1,0 +1,57 @@
+{
+  "description": "Isolated library extraction; historical experiment sources remain unchanged. NT selector coefficients remain extrapolated and unfitted.",
+  "files": {
+    "src/internal/tn/model.cpp": {
+      "source": "origami_large/src/model.cpp",
+      "sha256": "3f779113ea76fef385687800eb51c3d7b6752a325741ba9dc6e75e8444c4009d"
+    },
+    "src/internal/tn/origami_sk.hpp": {
+      "source": "origami_large/include/origami_sk.hpp",
+      "sha256": "5d5b89a2cbc4771d72accbad90635b11edfd29f1697ff8fc04630196f83c2237"
+    },
+    "src/internal/tn/profile.inc": {
+      "source": "origami_large/include/profile.inc",
+      "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
+    },
+    "shaders/tn.comp": {
+      "source": "origami_large/shaders/main.comp",
+      "sha256": "8dcc84f9cc743d953543bc19485b966e68ba536cc88028be0753217a9b294c1d"
+    },
+    "src/internal/nt/model.cpp": {
+      "source": "origami_nt/src/model.cpp",
+      "sha256": "3396e3804fddbaf65edc9131336f08218b5938ac3cd593d82b80c814d9117dfc"
+    },
+    "src/internal/nt/origami_nt.hpp": {
+      "source": "origami_nt/include/origami_nt.hpp",
+      "sha256": "2cb6fc0f2c34f5bc7b872b775513b4c9095d03b652c8ad09ef97915f643df860"
+    },
+    "src/internal/nt/profile.inc": {
+      "source": "origami_nt/include/profile.inc",
+      "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
+    },
+    "shaders/nt.comp": {
+      "source": "origami_nt/shaders/main.comp",
+      "sha256": "faf143daefaac0852895c46bd73220fc39388130fe4ff6dea7596ceaf961c6f4"
+    },
+    "shaders/reduce.comp": {
+      "source": "origami_large/shaders/reduce.comp",
+      "sha256": "0ed90814ff1de9c36d710e53e337c6fff4d90e4d5d1c459f5c54c8da89433f66"
+    },
+    "src/internal/layouts.hpp": {
+      "source": "origami_layouts/include/origami_layouts.hpp",
+      "sha256": "391a17b2b3c822a7f806a79d359d8f9a7a02679ffaf14668dabbb30e6943f1b6"
+    },
+    "src/tn_spv.inc": {
+      "source": "build/origami-large/main.spv",
+      "binary_sha256": "0dd91f4058584eeb154dfa13491d0bc61ae662b11c59c75ff42b69d0de599081"
+    },
+    "src/nt_spv.inc": {
+      "source": "build/origami-nt/main.spv",
+      "binary_sha256": "9e3f2b810a9a7e4cd50de569efa7dfc707afbbc0b84bc54c57a0a39e73ffcd76"
+    },
+    "src/reduce_spv.inc": {
+      "source": "build/origami-large/reduce.spv",
+      "binary_sha256": "40af166b0aa4619c841be3ccc6ef59cde009b43537b62e97a5a2bd685c08a3eb"
+    }
+  }
+}

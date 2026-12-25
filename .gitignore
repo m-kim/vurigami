@@ -1,0 +1,16 @@
+# Generated builds, packages and local dependencies
+/build/
+/.deps/
+/results/
+/third_party/
+__pycache__/
+*.pyc
+
+# Model checkpoints
+*.gguf
+*.safetensors
+
+# Local agent configuration
+/.agents/
+/.codex/
+/.aws/

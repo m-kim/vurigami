@@ -1,0 +1,103 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2019-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-License-Identifier: MIT
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+ * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+/* SPDX-License-Identifier: MIT
+ * Based on NVIDIA's MIT-licensed vk_cooperative_matrix_perf shmem.comp.
+ * Original copyright/permission notice is retained in shaders/glsl/gemm_vector.comp.
+ * One-warp adaptation with selectable direct global cooperative operand loads.
+ */
+#version 460
+#pragma use_vulkan_memory_model
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_EXT_control_flow_attributes : require
+layout(constant_id=0) const uint TM=16;
+layout(constant_id=1) const uint TN=16;
+layout(constant_id=2) const uint TK=32;
+layout(constant_id=3) const uint WM=1;
+layout(constant_id=4) const uint WN=1;
+layout(constant_id=5) const uint PAD=8;
+layout(local_size_x_id=6) in;
+// Physical row-major TN: A[K,M], B[K,N], C[M,N]. Policies stage both/A-direct/B-direct.
+layout(constant_id=7) const uint POLICY=0;
+
+layout(push_constant) uniform Shape {uint M;uint N;uint K;uint lda;uint ldb;uint ldc;uint tm;uint tn;uint tk;uint mode;uint parts;uint groups;uint slots;} p;
+layout(set=0,binding=0,std430) readonly buffer A {uvec4 a[];};
+layout(set=0,binding=1,std430) readonly buffer B {uvec4 b[];};
+layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
+layout(set=0,binding=3,std430) writeonly buffer Scratch {float scratch[];};
+const bool STAGE_A=POLICY!=1,STAGE_B=POLICY!=2;
+const uint RM=TM/(WM*16),RN=TN/(WN*16),VEC=8;
+const uint NA=TM*(TK/VEC)/gl_WorkGroupSize.x,NB=TN*(TK/VEC)/gl_WorkGroupSize.x;
+shared uvec4 sa[STAGE_A?TK*(TM+PAD)/VEC:1];
+shared uvec4 sb[STAGE_B?TK*(TN+PAD)/VEC:1];
+void main(){
+ uint gid=gl_WorkGroupID.x,L=p.K/TK,T=(p.M/TM)*(p.N/TN),W=T*L;
+ uint begin=p.groups==T?gid*L:W*gid/p.groups;
+ uint end=p.groups==T?begin+L:W*(gid+1)/p.groups;
+ while(begin<end){
+ uint tile=begin/L;
+ uint kb=begin%L,ke=min(L,end-tile*L);
+ uint bm=(tile/(p.N/TN))*TM,bn=(tile%(p.N/TN))*TN;
+ uint wr=gl_SubgroupID/WN,wc=gl_SubgroupID%WN;
+ coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> acc[RM][RN];
+ [[unroll]] for(uint i=0;i<RM;++i) [[unroll]] for(uint j=0;j<RN;++j)
+  acc[i][j]=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+ uvec4 ta[STAGE_A?NA:1],tb[STAGE_B?NB:1];
+ if(STAGE_A) [[unroll]] for(uint i=0;i<NA;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;ta[i]=a[((kb*TK+x/(TM/VEC))*p.lda+bm+(x%(TM/VEC))*VEC)/VEC];}
+ if(STAGE_B) [[unroll]] for(uint i=0;i<NB;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;tb[i]=b[((kb*TK+x/(TN/VEC))*p.ldb+bn+(x%(TN/VEC))*VEC)/VEC];}
+ for(uint bk=kb*TK;bk<ke*TK;bk+=TK){
+  barrier();
+  if(STAGE_A) [[unroll]] for(uint i=0;i<NA;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;sa[(x/(TM/VEC)*(TM+PAD)+(x%(TM/VEC))*VEC)/VEC]=ta[i];}
+  if(STAGE_B) [[unroll]] for(uint i=0;i<NB;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;sb[(x/(TN/VEC)*(TN+PAD)+(x%(TN/VEC))*VEC)/VEC]=tb[i];}
+  barrier();
+  if(bk+TK<ke*TK){
+   if(STAGE_A) [[unroll]] for(uint i=0;i<NA;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;ta[i]=a[((bk+TK+x/(TM/VEC))*p.lda+bm+(x%(TM/VEC))*VEC)/VEC];}
+   if(STAGE_B) [[unroll]] for(uint i=0;i<NB;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;tb[i]=b[((bk+TK+x/(TN/VEC))*p.ldb+bn+(x%(TN/VEC))*VEC)/VEC];}
+  }
+  [[unroll]] for(uint kk=0;kk<TK;kk+=16){
+   coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> aa[RM];
+   [[unroll]] for(uint i=0;i<RM;++i){
+    if(STAGE_A)coopMatLoad(aa[i],sa,(kk*(TM+PAD)+wr*RM*16+i*16)/VEC,(TM+PAD)/VEC,gl_CooperativeMatrixLayoutColumnMajor);
+    else coopMatLoad(aa[i],a,((bk+kk)*p.lda+bm+wr*RM*16+i*16)/VEC,p.lda/VEC,gl_CooperativeMatrixLayoutColumnMajor);
+   }
+   [[unroll]] for(uint j=0;j<RN;++j){
+    coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> bb;
+    if(STAGE_B)coopMatLoad(bb,sb,(kk*(TN+PAD)+wc*RN*16+j*16)/VEC,(TN+PAD)/VEC,gl_CooperativeMatrixLayoutRowMajor);
+    else coopMatLoad(bb,b,((bk+kk)*p.ldb+bn+wc*RN*16+j*16)/VEC,p.ldb/VEC,gl_CooperativeMatrixLayoutRowMajor);
+    [[unroll]] for(uint i=0;i<RM;++i)acc[i][j]=coopMatMulAdd(aa[i],bb,acc[i][j]);
+   }
+  }
+ }
+ if(kb==0&&ke==L){
+  [[unroll]] for(uint i=0;i<RM;++i) [[unroll]] for(uint j=0;j<RN;++j)
+   coopMatStore(acc[i][j],c,(bm+wr*RM*16+i*16)*p.ldc+bn+wc*RN*16+j*16,p.ldc,gl_CooperativeMatrixLayoutRowMajor);
+ }else{
+  uint first=((tile*L+1)*p.groups-1)/W,slot=gid-first;
+  [[unroll]] for(uint i=0;i<RM;++i) [[unroll]] for(uint j=0;j<RN;++j)
+   coopMatStore(acc[i][j],scratch,(tile*p.slots+slot)*TM*TN+(wr*RM*16+i*16)*TN+wc*RN*16+j*16,TN,gl_CooperativeMatrixLayoutRowMajor);
+ }
+ begin=tile*L+ke;
+ }
+}

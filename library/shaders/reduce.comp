@@ -1,0 +1,16 @@
+#version 460
+layout(local_size_x=256) in;
+layout(push_constant) uniform Shape {uint M;uint N;uint K;uint lda;uint ldb;uint ldc;uint tm;uint tn;uint tk;uint mode;uint parts;uint groups;uint slots;} p;
+layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
+layout(set=0,binding=3,std430) readonly buffer Scratch {float scratch[];};
+void main(){
+ uint index=gl_GlobalInvocationID.x;if(index>=p.M*p.N)return;
+ uint row=index/p.N,col=index%p.N,tile=(row/p.tm)*(p.N/p.tn)+col/p.tn;
+ uint L=p.K/p.tk,T=(p.M/p.tm)*(p.N/p.tn),W=T*L;
+ uint first=((tile*L+1)*p.groups-1)/W,last=(((tile+1)*L)*p.groups-1)/W;
+ if(first==last)return;
+ uint count=last-first+1;
+ uint offset=(row%p.tm)*p.tn+col%p.tn;float value=0;
+ for(uint i=0;i<count;++i)value+=scratch[(tile*p.slots+i)*p.tm*p.tn+offset];
+ c[row*p.ldc+col]=value;
+}
