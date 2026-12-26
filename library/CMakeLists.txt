@@ -4,16 +4,13 @@ add_library(Origami::Vulkan ALIAS origami_vulkan)
 target_sources(origami_vulkan
     PRIVATE
         src/vulkan.cpp
-        src/internal/tn/model.cpp
-        src/internal/nt/model.cpp
     PUBLIC
         FILE_SET public_headers TYPE HEADERS
         BASE_DIRS include
         FILES include/origami/vulkan.hpp
 )
 target_compile_features(origami_vulkan PUBLIC cxx_std_17)
-target_include_directories(origami_vulkan PRIVATE src/internal/tn src/internal/nt)
-target_link_libraries(origami_vulkan PUBLIC Vulkan::Vulkan)
+target_link_libraries(origami_vulkan PUBLIC Vulkan::Vulkan Origami::Core)
 set_target_properties(origami_vulkan PROPERTIES EXPORT_NAME Vulkan POSITION_INDEPENDENT_CODE ON)
 vurigami_configure_target(origami_vulkan)
 

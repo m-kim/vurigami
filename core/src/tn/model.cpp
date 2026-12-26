@@ -1,4 +1,4 @@
-#include "origami_sk.hpp"
+#include <origami/core/tn/origami_sk.hpp>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>

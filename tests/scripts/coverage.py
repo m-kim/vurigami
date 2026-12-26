@@ -7,21 +7,22 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-LIB=Path(__file__).resolve().parents[2]/'library'
+ROOT=Path(__file__).resolve().parents[2]
+SOURCES=[ROOT/'library/src',ROOT/'core/src']
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--minimum-lines',type=float,default=95)
     args=p.parse_args();build=args.build.resolve();files=[]
     with tempfile.TemporaryDirectory(prefix='vurigami-gcov-') as directory:
-        notes=sorted(note for directory in build.rglob('origami_vulkan.dir') for note in directory.rglob('*.gcno'))
+        notes=sorted(note for directory in build.rglob('CMakeFiles') for directory in directory.iterdir() if directory.name in ['origami_vulkan.dir','origami_core.dir'] for note in directory.rglob('*.gcno'))
         for index,note in enumerate(notes):
             destination=Path(directory)/str(index);destination.mkdir()
             subprocess.run(['gcov','--json-format','--branch-probabilities','--branch-counts',str(note)],cwd=destination,check=True,stdout=subprocess.DEVNULL)
         for report in Path(directory).rglob('*.gcov.json.gz'):
             for entry in json.loads(gzip.decompress(report.read_bytes()))['files']:
                 path=Path(entry['file'])
-                if not path.is_relative_to(LIB/'src') or path.suffix!='.cpp':continue
+                if not any(path.is_relative_to(source) for source in SOURCES) or path.suffix!='.cpp':continue
                 lines=entry['lines'];branches=[b for line in lines for b in line.get('branches',[])]
-                files.append(dict(file=str(path.relative_to(LIB)),lines=len(lines),covered_lines=sum(x['count']>0 for x in lines),
+                files.append(dict(file=str(path.relative_to(ROOT)),lines=len(lines),covered_lines=sum(x['count']>0 for x in lines),
                                   branches=len(branches),covered_branches=sum(x['count']>0 for x in branches),
                                   uncovered_lines=[x['line_number'] for x in lines if not x['count']]))
     assert len(files)==3,files

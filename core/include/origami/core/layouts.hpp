@@ -1,6 +1,6 @@
 #pragma once
-#include "origami_sk.hpp"
-#include "origami_nt.hpp"
+#include "tn/origami_sk.hpp"
+#include "nt/origami_nt.hpp"
 #include <variant>
 
 // Public shapes and tile axes use Origami/BLAS column-major conventions.

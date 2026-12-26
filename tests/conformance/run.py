@@ -98,8 +98,10 @@ def main():
     input_mode.add_argument('--responses',type=Path,help='Verify previously collected JSONL responses')
     parser.add_argument('--export-requests',type=Path,help='Export exact requests for another implementation')
     parser.add_argument('--report',type=Path)
+    parser.add_argument('--core',action='store_true',help='Run SDK-independent catalogue, ranking and scheduling cases')
     parser.add_argument('--only',help='Run case names containing this text')
     args=parser.parse_args();suite=[c for c in cases() if not args.only or args.only in c['name']]
+    if args.core:suite=[c for c in suite if c['request']['op'] in ['catalog','enumerate','make_plan','rank']]
     assert suite and len({c['name'] for c in suite})==len(suite)
     requests=[dict(c['request'],protocol=1,id=c['name']) for c in suite]
     wire=''.join(json.dumps(r,ensure_ascii=True)+'\n' for r in requests)

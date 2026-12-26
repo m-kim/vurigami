@@ -1,5 +1,5 @@
 #include "mock_vulkan.hpp"
-#include "layouts.hpp"
+#include <origami/core/layouts.hpp>
 #include <origami/vulkan.hpp>
 #include <algorithm>
 #include <iostream>

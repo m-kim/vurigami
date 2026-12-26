@@ -1,5 +1,5 @@
 #include <origami/vulkan.hpp>
-#include "internal/layouts.hpp"
+#include <origami/core/layouts.hpp>
 #include <algorithm>
 #include <array>
 #include <cstring>

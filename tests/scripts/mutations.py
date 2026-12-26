@@ -18,7 +18,7 @@ MUTATIONS=[
  ('full-subgroups','src/vulkan.cpp','if(plan)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;','if(false)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;'),
  ('push-dimensions','src/vulkan.cpp','uint32_t push[]{g.n,g.m,g.k,','uint32_t push[]{g.m,g.n,g.k,'),
  ('descriptor-lifetime','src/vulkan.cpp','~Invocation(){if(pool)vkDestroyDescriptorPool','~Invocation(){if(false)vkDestroyDescriptorPool'),
- ('streamk-boundary','src/internal/tn/model.cpp','const auto pos=W*i/g;','const auto pos=(W*i+1)/g;'),
+ ('streamk-boundary','../core/src/tn/model.cpp','const auto pos=W*i/g;','const auto pos=(W*i+1)/g;'),
 ]
 
 def main():
@@ -27,7 +27,7 @@ def main():
         name,file,before,after=mutation
         with tempfile.TemporaryDirectory(prefix='vurigami-mutant-') as folder:
             root=Path(folder);source=root/'source';build=root/'build';source.mkdir()
-            for directory in ['library','tests','cmake']:
+            for directory in ['library','core','tests','cmake']:
                 shutil.copytree(ROOT/directory,source/directory,ignore=shutil.ignore_patterns('__pycache__'))
             shutil.copyfile(ROOT/'CMakeLists.txt',source/'CMakeLists.txt')
             target=source/'library'/file;code=target.read_text();assert code.count(before)==1,(name,'mutation anchor changed');target.write_text(code.replace(before,after))

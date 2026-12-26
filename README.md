@@ -1,6 +1,7 @@
 # Vurigami
 
-A prototype GEMM library for applications that already use Vulkan. Origami ships
+A prototype GEMM library with an SDK-independent C++ core and a Vulkan backend.
+Applications can use the core on its own or attach the backend to an existing Vulkan device. Origami ships
 matrix shaders and a small kernel selector, then records Stream-K work into the
 application's command buffer using its existing device, buffers and workspace.
 
@@ -12,6 +13,10 @@ Initial support is NVIDIA SM75 device `10de:1f15` (RTX 2060 Mobile), FP16 inputs
 FP32 accumulation/output, and aligned column-major TN/NT GEMMs. There are 23
 configurations and 12 macrotiles per orientation. Other devices and unsupported
 operations return explicit errors so applications can use another implementation.
+
+The shared [core](core/README.md) contains the catalogue, ranking and Stream-K
+calculations. `Origami::Core` builds without a GPU SDK using
+`-DVURIGAMI_BUILD_VULKAN=OFF`; `Origami::Vulkan` retains the existing public API.
 
 ## Build
 

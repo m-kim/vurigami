@@ -24,7 +24,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='origami-library-') as directory:
         task=Path(directory);source=task/'source';build=task/'build';stage=task/'stage';relocated=task/'relocated'
         source.mkdir()
-        for directory in ['library','tests','cmake','docs']:
+        for directory in ['library','core','tests','cmake','docs']:
             shutil.copytree(ROOT/directory,source/directory,ignore=shutil.ignore_patterns('__pycache__'))
         for name in ['CMakeLists.txt','CMakePresets.json','README.md','LICENSE']:
             shutil.copyfile(ROOT/name,source/name)

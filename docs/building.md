@@ -1,7 +1,7 @@
 # Building Vurigami
 
 The repository root is the CMake entry point. `library/` defines the library
-target, `library/examples/` defines the caller-owned example, `tests/` owns
+target, `core/` defines `Origami::Core`, `library/examples/` defines the caller-owned example, `tests/` owns
 conformance tests, and `cmake/` holds project build settings. Historical experiment
 targets are outside this build. The old experimental root CMake file is retained
 in local migration evidence under `results/cmake-migration/`.
@@ -62,6 +62,7 @@ For a multi-configuration generator, pass `--config Release` to build, test
 
 | Option | Default in a standalone build | Meaning |
 |---|---|---|
+| VURIGAMI_BUILD_VULKAN | ON | Build Vulkan; OFF permits an SDK-free core build |
 | BUILD_TESTING | ON | Register maintained tests using CTest |
 | VURIGAMI_BUILD_EXAMPLES | ON | Build the complete caller-owned example |
 | VURIGAMI_GPU_TESTS | OFF | Build/register physical GPU tests when testing is enabled |
@@ -101,6 +102,6 @@ even if the parent project enables its own tests. No global C++ standard,
 compiler flags or output directories are imposed on the parent.
 
 Public headers use a CMake header file set; installation exports a relocatable
-target with its C++17 and Vulkan usage requirements. Internal headers, tests and
-their dependencies are not installed. The source-distribution helper packages
+target with its C++17 and Vulkan usage requirements. Core headers are installed in `include/origami/core`; backend internals, tests
+and their dependencies are not installed. The source-distribution helper packages
 the root CMake files and tests along with the library.

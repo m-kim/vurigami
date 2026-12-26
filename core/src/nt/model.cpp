@@ -1,4 +1,4 @@
-#include "origami_nt.hpp"
+#include <origami/core/nt/origami_nt.hpp>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
