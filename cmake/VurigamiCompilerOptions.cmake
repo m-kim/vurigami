@@ -1,5 +1,9 @@
 include_guard(GLOBAL)
 
+if(EMSCRIPTEN AND (VURIGAMI_ENABLE_COVERAGE OR VURIGAMI_ENABLE_SANITIZERS))
+    message(FATAL_ERROR "Coverage and sanitizer instrumentation currently require a native toolchain")
+endif()
+
 if(VURIGAMI_ENABLE_COVERAGE AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     message(FATAL_ERROR "VURIGAMI_ENABLE_COVERAGE requires GCC/gcov")
 endif()

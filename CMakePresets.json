@@ -1,6 +1,10 @@
 {
   "version": 4,
-  "cmakeMinimumRequired": {"major": 3, "minor": 23, "patch": 0},
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 23,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -13,24 +17,298 @@
         "BUILD_TESTING": true
       }
     },
-    {"name": "debug", "inherits": "base", "displayName": "Debug and CPU tests", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}},
-    {"name": "release", "inherits": "base", "displayName": "Release and CPU tests", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
-    {"name": "coverage", "inherits": "debug", "cacheVariables": {"VURIGAMI_ENABLE_COVERAGE": true, "VURIGAMI_ENABLE_INSTALL": false}},
-    {"name": "sanitizers", "inherits": "debug", "cacheVariables": {"VURIGAMI_ENABLE_SANITIZERS": true, "VURIGAMI_ENABLE_INSTALL": false}},
-    {"name": "gpu", "inherits": "release", "cacheVariables": {"VURIGAMI_GPU_TESTS": true}}
+    {
+      "name": "debug",
+      "inherits": "base",
+      "displayName": "Debug and CPU tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "displayName": "Release and CPU tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "coverage",
+      "inherits": "debug",
+      "cacheVariables": {
+        "VURIGAMI_ENABLE_COVERAGE": true,
+        "VURIGAMI_ENABLE_INSTALL": false
+      }
+    },
+    {
+      "name": "sanitizers",
+      "inherits": "debug",
+      "cacheVariables": {
+        "VURIGAMI_ENABLE_SANITIZERS": true,
+        "VURIGAMI_ENABLE_INSTALL": false
+      }
+    },
+    {
+      "name": "gpu",
+      "inherits": "release",
+      "cacheVariables": {
+        "VURIGAMI_GPU_TESTS": true
+      }
+    },
+    {
+      "name": "core",
+      "inherits": "release",
+      "cacheVariables": {
+        "VURIGAMI_BUILD_VULKAN": false,
+        "VURIGAMI_BUILD_WEBGPU": false
+      }
+    },
+    {
+      "name": "webgpu-native",
+      "inherits": "release",
+      "cacheVariables": {
+        "VURIGAMI_BUILD_VULKAN": false,
+        "VURIGAMI_BUILD_WEBGPU": true,
+        "Dawn_DIR": "${sourceDir}/.deps/webgpu/dawn/lib64/cmake/Dawn"
+      }
+    },
+    {
+      "name": "webgpu-gpu",
+      "inherits": "webgpu-native",
+      "cacheVariables": {
+        "VURIGAMI_WEBGPU_GPU_TESTS": true
+      }
+    },
+    {
+      "name": "webgpu-coverage",
+      "inherits": "webgpu-native",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VURIGAMI_ENABLE_COVERAGE": true,
+        "VURIGAMI_ENABLE_INSTALL": false
+      }
+    },
+    {
+      "name": "webgpu-sanitizers",
+      "inherits": "webgpu-native",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VURIGAMI_ENABLE_SANITIZERS": true,
+        "VURIGAMI_ENABLE_INSTALL": false
+      }
+    },
+    {
+      "name": "combined",
+      "inherits": "release",
+      "cacheVariables": {
+        "VURIGAMI_BUILD_WEBGPU": true,
+        "Dawn_DIR": "${sourceDir}/.deps/webgpu/dawn/lib64/cmake/Dawn"
+      }
+    },
+    {
+      "name": "wasm",
+      "inherits": "release",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "VURIGAMI_BUILD_VULKAN": false,
+        "VURIGAMI_BUILD_WEBGPU": true,
+        "EMDAWNWEBGPU_PORT": "${sourceDir}/.deps/webgpu/emdawnwebgpu/emdawnwebgpu_pkg/emdawnwebgpu.port.py"
+      }
+    }
   ],
   "buildPresets": [
-    {"name": "debug", "configurePreset": "debug"},
-    {"name": "release", "configurePreset": "release"},
-    {"name": "coverage", "configurePreset": "coverage"},
-    {"name": "sanitizers", "configurePreset": "sanitizers"},
-    {"name": "gpu", "configurePreset": "gpu"}
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage"
+    },
+    {
+      "name": "sanitizers",
+      "configurePreset": "sanitizers"
+    },
+    {
+      "name": "gpu",
+      "configurePreset": "gpu"
+    },
+    {
+      "name": "core",
+      "configurePreset": "core"
+    },
+    {
+      "name": "webgpu-native",
+      "configurePreset": "webgpu-native"
+    },
+    {
+      "name": "webgpu-gpu",
+      "configurePreset": "webgpu-gpu"
+    },
+    {
+      "name": "webgpu-coverage",
+      "configurePreset": "webgpu-coverage"
+    },
+    {
+      "name": "webgpu-sanitizers",
+      "configurePreset": "webgpu-sanitizers"
+    },
+    {
+      "name": "combined",
+      "configurePreset": "combined"
+    },
+    {
+      "name": "wasm",
+      "configurePreset": "wasm"
+    }
   ],
   "testPresets": [
-    {"name": "debug", "configurePreset": "debug", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
-    {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
-    {"name": "coverage", "configurePreset": "coverage", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
-    {"name": "sanitizers", "configurePreset": "sanitizers", "environment": {"ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1", "UBSAN_OPTIONS": "halt_on_error=1"}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
-    {"name": "gpu", "configurePreset": "gpu", "environment": {"VK_INSTANCE_LAYERS": "VK_LAYER_KHRONOS_validation", "VK_LAYER_VALIDATE_SYNC": "1"}, "filter": {"include": {"label": "gpu"}}, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}}
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "sanitizers",
+      "configurePreset": "sanitizers",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
+        "UBSAN_OPTIONS": "halt_on_error=1"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "gpu",
+      "configurePreset": "gpu",
+      "environment": {
+        "VK_INSTANCE_LAYERS": "VK_LAYER_KHRONOS_validation",
+        "VK_LAYER_VALIDATE_SYNC": "1"
+      },
+      "filter": {
+        "include": {
+          "label": "^gpu$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "core",
+      "configurePreset": "core",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "webgpu-native",
+      "configurePreset": "webgpu-native",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "webgpu-gpu",
+      "configurePreset": "webgpu-gpu",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "filter": {
+        "include": {
+          "label": "^gpu$"
+        }
+      }
+    },
+    {
+      "name": "webgpu-coverage",
+      "configurePreset": "webgpu-coverage",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "webgpu-sanitizers",
+      "configurePreset": "webgpu-sanitizers",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
+        "UBSAN_OPTIONS": "halt_on_error=1"
+      }
+    },
+    {
+      "name": "combined",
+      "configurePreset": "combined",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "wasm",
+      "configurePreset": "wasm",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
   ]
 }

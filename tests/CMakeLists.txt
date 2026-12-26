@@ -1,19 +1,33 @@
-find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
-add_executable(vurigami_core_adapter core/adapter.cpp)
-target_include_directories(vurigami_core_adapter PRIVATE support)
-target_link_libraries(vurigami_core_adapter PRIVATE Origami::Core)
-vurigami_configure_target(vurigami_core_adapter)
-add_test(NAME vurigami_core_conformance COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/conformance/run.py" --core
-    --adapter $<TARGET_FILE:vurigami_core_adapter>)
-set_tests_properties(vurigami_core_conformance PROPERTIES TIMEOUT 180 LABELS "cpu;core")
+if(NOT EMSCRIPTEN)
+    add_executable(vurigami_core_adapter core/adapter.cpp)
+    target_include_directories(vurigami_core_adapter PRIVATE support)
+    target_link_libraries(vurigami_core_adapter PRIVATE Origami::Core)
+    vurigami_configure_target(vurigami_core_adapter)
+    add_test(NAME vurigami_core_conformance COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/conformance/run.py" --core
+        --adapter $<TARGET_FILE:vurigami_core_adapter>)
+    set_tests_properties(vurigami_core_conformance PROPERTIES TIMEOUT 180 LABELS "cpu;core")
+endif()
+
+if(VURIGAMI_BUILD_WEBGPU)
+    find_package(Threads REQUIRED)
+    add_subdirectory(webgpu)
+endif()
+
+if(VURIGAMI_BUILD_VULKAN AND VURIGAMI_BUILD_WEBGPU)
+    add_executable(vurigami_combined_contract combined/main.cpp)
+    target_link_libraries(vurigami_combined_contract PRIVATE Origami::Vulkan Origami::WebGPU)
+    vurigami_configure_target(vurigami_combined_contract)
+    add_test(NAME vurigami_combined_contract COMMAND vurigami_combined_contract)
+    set_tests_properties(vurigami_combined_contract PROPERTIES LABELS cpu)
+endif()
 
 if(NOT VURIGAMI_BUILD_VULKAN)
     return()
 endif()
 find_package(Threads REQUIRED)
 
-set(library_source_dir "${Vurigami_SOURCE_DIR}/library")
+set(library_source_dir "${Vurigami_SOURCE_DIR}/backends/vulkan")
 
 add_executable(origami_contract contract.cpp)
 target_link_libraries(origami_contract PRIVATE Origami::Vulkan)

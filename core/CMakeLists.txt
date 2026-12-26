@@ -1,6 +1,10 @@
 add_library(origami_core STATIC src/tn/model.cpp src/nt/model.cpp)
 add_library(Origami::Core ALIAS origami_core)
 target_compile_features(origami_core PUBLIC cxx_std_17)
+if(EMSCRIPTEN)
+    target_compile_options(origami_core PUBLIC -fexceptions)
+    target_link_options(origami_core PUBLIC -fexceptions -sDISABLE_EXCEPTION_CATCHING=0)
+endif()
 target_sources(origami_core PUBLIC
     FILE_SET public_headers TYPE HEADERS BASE_DIRS include FILES
         include/origami/core/layouts.hpp
@@ -28,5 +32,5 @@ if(VURIGAMI_ENABLE_INSTALL)
     )
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/OrigamiCoreConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/OrigamiCoreConfigVersion.cmake" DESTINATION "${package_dir}")
-    install(FILES ../LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/origami-core")
+    install(FILES ../LICENSE provenance.json DESTINATION "${CMAKE_INSTALL_DATADIR}/origami-core")
 endif()

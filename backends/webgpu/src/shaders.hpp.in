@@ -1,0 +1,5 @@
+#pragma once
+namespace origami::webgpu::detail {
+inline constexpr char gemm_wgsl[]=R"WGSL(@GEMM_WGSL@)WGSL";
+inline constexpr char reduce_wgsl[]=R"WGSL(@REDUCE_WGSL@)WGSL";
+}

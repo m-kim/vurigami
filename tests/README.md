@@ -15,7 +15,7 @@ ctest --preset debug
 
 Install Vulkan development headers and the loader first. No physical GPU, shader
 compiler, model download or external Python package is needed. Run from the
-repository root; presets require Ninja. The maintained root build uses `library/`,
+repository root; presets require Ninja. The maintained root build uses `core/`, `backends/vulkan/` and `backends/webgpu/`,
 `tests/` and `cmake/` independently of the historical experiment sources.
 `BUILD_TESTING=OFF` removes the test/Python dependency for consumers.
 See [build options](../docs/building.md) for other generators and embedding.
@@ -134,3 +134,15 @@ Repository CI runs Debug/Release, installed-consumer, sanitizers, coverage and
 mutation checks. A separate manual workflow targets an explicitly labeled SM75
 self-hosted runner for GPU validation. A green CPU build alone says nothing about
 new vendors or device families; add their physical GPU runs with their profiles.
+
+## Shared repository
+
+`cmake --preset core` runs 907 SDK-independent catalogue, ranking and partition
+cases. The WebGPU [backend contract](webgpu/README.md) adds 1,114 native/Wasm
+cases. Both suites use `conformance/spec.py`, `conformance/fixtures.py`,
+`conformance/gpu.py`, `fixtures/selector-v1.json` and `fixtures/numerics-v1.json`
+from this directory; those files are not copied into either backend.
+
+`cmake --preset combined` builds and tests both native backends. The installed
+consumer at `tests/combined` exercises both APIs in one process. The installed
+core consumer at `tests/core/consumer` requires neither GPU SDK.

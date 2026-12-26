@@ -1,4 +1,4 @@
-# Origami Vulkan library prototype
+# Vurigami Vulkan backend
 
 An installable C++17 library that supplies GEMM shaders, Stream-K scheduling and
 kernel selection to an application that already uses Vulkan. The application
@@ -139,15 +139,15 @@ existing GPU conversion shader before the FP16 GEMM; weights stay in place.
 Unsupported shapes, quantized operations and decode retain the existing paths.
 The first integration keeps llama.cpp's existing fallback shader catalog.
 
-Run `build/release/library/examples/origami_vulkan_example` explicitly on the supported GPU. It
+Run `build/release/backends/vulkan/examples/origami_vulkan_example` explicitly on the supported GPU. It
 checks TN/NT, padded layouts, nonzero offsets, NaN-poisoned output, CPU references,
 guards, immutable bindings, workspace budgets and Stream-K reduction.
-The [language-neutral conformance suite](../tests/README.md) runs 1,137 CPU behavioral
-cases without a GPU. Its [JSON Lines protocol](../tests/PROTOCOL.md), reviewed fixtures
+The [language-neutral conformance suite](../../tests/README.md) runs 1,137 CPU behavioral
+cases without a GPU. Its [JSON Lines protocol](../../tests/PROTOCOL.md), reviewed fixtures
 and independent mathematical oracles can validate a future language port. Optional
 GPU tests execute all 46 shader configurations; sanitizer, coverage and mutation
 commands are in the test guide. The installed-consumer link test also needs no GPU.
-See [the validation summary](../docs/validation.md) for the recorded scope and
+See [the validation summary](../../docs/validation.md) for the recorded scope and
 limitations. Detailed local experiment data is outside the source distribution.
 
 Shader attribution is retained in [LICENSE.NVIDIA](LICENSE.NVIDIA) and the shader

@@ -1,107 +1,95 @@
 # Building Vurigami
 
-The repository root is the CMake entry point. `library/` defines the library
-target, `core/` defines `Origami::Core`, `library/examples/` defines the caller-owned example, `tests/` owns
-conformance tests, and `cmake/` holds project build settings. Historical experiment
-targets are outside this build. The old experimental root CMake file is retained
-in local migration evidence under `results/cmake-migration/`.
+Configure from the repository root. `core/` defines `Origami::Core`;
+`backends/vulkan/` and `backends/webgpu/` define independent GPU backends. The
+historical experiments outside these directories are not build dependencies.
+CMake 3.23+, C++17 and Python 3.9+ for tests are required. Native WebGPU GPU test
+support uses C++20; the library itself remains C++17.
 
-Requires CMake 3.23+, a C++17 compiler, a Vulkan loader and headers containing
-`VK_KHR_cooperative_matrix`. Embedded shaders require no shader compiler or CUDA.
-Tests require Python 3.9+ and threads, with no external Python packages.
+## Presets and dependencies
 
-## Presets
-
-Presets use Ninja. From the root:
-
-```sh
-cmake --preset debug
-cmake --build --preset debug -j 4
-ctest --preset debug
-```
-
-| Preset | Purpose | Build directory |
+| Preset | Enabled components | Additional requirements |
 |---|---|---|
-| debug | Debug library, example and CPU tests | build/debug |
-| release | Release library, example and CPU tests | build/release |
-| coverage | GCC/gcov instrumentation, CPU tests | build/coverage |
-| sanitizers | Address/undefined-behavior and leak checks | build/sanitizers |
-| gpu | Release with explicit physical GPU tests and Vulkan validation | build/gpu |
+| core | Core and 907 CPU cases | No GPU SDK |
+| debug, release | Core + Vulkan | Vulkan headers and loader |
+| coverage, sanitizers | Instrumented core + Vulkan | GCC/gcov or GCC/Clang sanitizers |
+| gpu | Core + Vulkan, physical GPU tests | Supported GPU and validation layer |
+| webgpu-native | Core + native WebGPU | Pinned Dawn SDK |
+| webgpu-coverage, webgpu-sanitizers | Instrumented core + native WebGPU | GCC/gcov or sanitizers |
+| webgpu-gpu | Core + WebGPU, physical GPU tests | Supported GPU |
+| combined | Core + both native backends | Vulkan and Dawn SDKs |
+| wasm | Core + WebGPU compiled to WebAssembly | Emscripten and Emdawnwebgpu |
 
-Build and test preset names match configure preset names. The `gpu` test preset
-runs only GPU-labeled tests, requires the supported device and Khronos validation
-layer, and enables synchronization validation. Run `ctest --test-dir build/gpu`
-to run CPU and GPU tests together. See [the test guide](../tests/README.md) for
-coverage and mutation reports.
-
-Custom SDK settings can be passed at configure time:
+Configure, build and test presets share names. Presets use Ninja, build under
+`build/<preset>` and install under `build/install/<preset>`. The GPU test presets
+select GPU-labeled tests; run CTest directly on their build tree for all tests.
 
 ```sh
-cmake --preset debug -DVulkan_INCLUDE_DIR=/path/to/include \
+cmake --preset release -DVulkan_INCLUDE_DIR=/path/to/include \
   -DVulkan_LIBRARY=/path/to/libvulkan.so
+cmake --build --preset release -j 4
+ctest --preset release
 ```
 
-For persistent machine-specific settings, create an untracked
-`CMakeUserPresets.json` inheriting a checked-in preset. Build trees, local presets
-and downloaded SDKs are excluded from Git.
+Vulkan needs headers with `VK_KHR_cooperative_matrix`. Shader binaries are
+embedded. Neither native Vulkan nor WebGPU needs CUDA. WebGPU dependencies are
+installed locally by `python3 tools/webgpu/bootstrap.py`; see
+[WebGPU build details](webgpu-building.md). Custom Dawn installations use
+`-DDawn_DIR=/path/to/lib/cmake/Dawn`.
 
-## Other generators and options
+## Options
 
-Presets are optional. A normal out-of-source build works with any supported
-generator; dependencies and settings are scoped to targets:
+| Option | Default | Meaning |
+|---|---|---|
+| VURIGAMI_BUILD_VULKAN | ON native, OFF Emscripten | Discover/build Vulkan backend |
+| VURIGAMI_BUILD_WEBGPU | OFF native, ON Emscripten | Discover/build WebGPU backend |
+| BUILD_TESTING | ON when top-level | Register maintained tests |
+| VURIGAMI_BUILD_EXAMPLES | ON when top-level | Build examples for enabled backends |
+| VURIGAMI_GPU_TESTS | OFF | Register physical Vulkan tests |
+| VURIGAMI_WEBGPU_GPU_TESTS | OFF | Register physical WebGPU tests |
+| VURIGAMI_ENABLE_COVERAGE | OFF | GCC/gcov instrumentation |
+| VURIGAMI_ENABLE_SANITIZERS | OFF | Address/undefined-behavior instrumentation |
+| VURIGAMI_ENABLE_INSTALL | ON when top-level | Install enabled targets and packages |
+
+Core is always built. Set both backend options OFF for an SDK-free build. A
+WebGPU-only build never discovers Vulkan; a Vulkan-only build never discovers
+Dawn. A build tree uses one toolchain: native and Wasm require separate trees.
+Instrumentation presets disable installation and are native-only.
+
+Ordinary out-of-source builds with other CMake generators are supported:
 
 ```sh
-cmake -S . -B build/local -DCMAKE_BUILD_TYPE=Release \
-  -DBUILD_TESTING=OFF -DVURIGAMI_BUILD_EXAMPLES=OFF
+cmake -S . -B build/local -DBUILD_TESTING=OFF \
+  -DVURIGAMI_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build build/local -j 4
 cmake --install build/local --prefix "$PWD/build/install/local"
 ```
 
-For a multi-configuration generator, pass `--config Release` to build, test
-(`ctest -C Release`) and install instead of setting `CMAKE_BUILD_TYPE`.
-
-| Option | Default in a standalone build | Meaning |
-|---|---|---|
-| VURIGAMI_BUILD_VULKAN | ON | Build Vulkan; OFF permits an SDK-free core build |
-| BUILD_TESTING | ON | Register maintained tests using CTest |
-| VURIGAMI_BUILD_EXAMPLES | ON | Build the complete caller-owned example |
-| VURIGAMI_GPU_TESTS | OFF | Build/register physical GPU tests when testing is enabled |
-| VURIGAMI_ENABLE_COVERAGE | OFF | GCC/gcov instrumentation |
-| VURIGAMI_ENABLE_SANITIZERS | OFF | GCC/Clang address and undefined-behavior instrumentation |
-| VURIGAMI_ENABLE_INSTALL | ON | Export/install headers, archive and CMake package |
-
-Coverage and sanitizer presets disable installation. Ordinary library builds
-have no instrumentation flags. The root layout replaces the former
-`cmake -S library` entry point and `ORIGAMI_*` build options.
+For multi-configuration generators, select `--config Release` at build/install
+and `ctest -C Release` instead of setting `CMAKE_BUILD_TYPE`.
 
 ## Installed and embedded consumers
 
-Install a normal build and point `CMAKE_PREFIX_PATH` at its prefix:
+The packages are `OrigamiCore`, `OrigamiVulkan` and `OrigamiWebGPU`; exported targets
+are `Origami::Core`, `Origami::Vulkan` and `Origami::WebGPU`. Backend packages find
+`OrigamiCore` transitively. Set `CMAKE_PREFIX_PATH` to the installation prefix.
+Headers, archives and package metadata are relocatable.
 
 ```sh
-cmake --preset release
-cmake --build --preset release -j 4
-cmake --install build/release
-cmake -S tests/consumer -B build/consumer \
-  -DCMAKE_PREFIX_PATH="$PWD/build/install/release"
-cmake --build build/consumer -j 4
+cmake --install build/combined
+cmake -S tests/combined -B build/combined-consumer \
+  -DCMAKE_PREFIX_PATH="$PWD/build/install/combined" \
+  -DDawn_DIR="$PWD/.deps/webgpu/dawn/lib64/cmake/Dawn"
+cmake --build build/combined-consumer -j 4
+ctest --test-dir build/combined-consumer --output-on-failure
 ```
 
-The existing package and C++ interface names remain compatible:
+`tests/core/consumer`, `tests/consumer` and `tests/webgpu/consumer` also validate
+individual installed packages. WebGPU uses the `origami::webgpu` namespace;
+Vulkan retains `origami` for source compatibility. Include both headers and link
+both targets to use them together.
 
-```cmake
-find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
-target_link_libraries(my_application PRIVATE Origami::Vulkan)
-```
-
-An application can instead embed the repository root with `add_subdirectory()`
-or `FetchContent_MakeAvailable()` and link the same target. Tests are registered
-only when Vurigami is the top-level project; examples and installation default
-off when embedded. Python is therefore unnecessary for an embedded library build,
-even if the parent project enables its own tests. No global C++ standard,
-compiler flags or output directories are imposed on the parent.
-
-Public headers use a CMake header file set; installation exports a relocatable
-target with its C++17 and Vulkan usage requirements. Core headers are installed in `include/origami/core`; backend internals, tests
-and their dependencies are not installed. The source-distribution helper packages
-the root CMake files and tests along with the library.
+A parent can use `add_subdirectory()` or FetchContent on the root. Tests register
+only when top-level; examples and installation default OFF when embedded. Python
+is unnecessary in an embedded library build even when the parent enables tests.
+No global language standard, compiler flags or output directories are imposed.

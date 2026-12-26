@@ -1,0 +1,40 @@
+name: Shared core and combined backends
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake --preset core
+      - run: cmake --build --preset core -j 2
+      - run: ctest --preset core
+      - run: cmake --install build/core
+      - name: Relocated SDK-independent consumer
+        run: |
+          mv build/install/core build/core-relocated
+          cmake -S tests/core/consumer -B build/core-consumer -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/core-relocated
+          cmake --build build/core-consumer -j 2
+          ctest --test-dir build/core-consumer --output-on-failure
+  combined:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libvulkan-dev
+      - uses: actions/cache@v4
+        with:
+          path: .deps/webgpu
+          key: native-${{ runner.os }}-${{ hashFiles('tools/webgpu/dependencies.json') }}
+      - run: python3 tools/webgpu/bootstrap.py --native-only
+      - run: cmake --preset combined
+      - run: cmake --build --preset combined -j 2
+      - run: ctest --preset combined
+      - run: cmake --install build/combined
+      - name: Both APIs in one relocated installed consumer
+        run: |
+          mv build/install/combined build/combined-relocated
+          cmake -S tests/combined -B build/combined-consumer -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/combined-relocated -DDawn_DIR=${{ github.workspace }}/.deps/webgpu/dawn/lib64/cmake/Dawn
+          cmake --build build/combined-consumer -j 2
+          ctest --test-dir build/combined-consumer --output-on-failure

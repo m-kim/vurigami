@@ -1,0 +1,3372 @@
+{
+  "protocol": 1,
+  "description": "Reviewed WebGPU API fixture adaptation; Vulkan-only extension/descriptor contracts are not claimed equivalent.",
+  "cases": [
+    {
+      "name": "empty/query",
+      "request": {
+        "op": "empty",
+        "method": "query"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "empty/attach",
+      "request": {
+        "op": "empty",
+        "method": "attach"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "empty/info",
+      "request": {
+        "op": "empty",
+        "method": "info"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "empty/bind",
+      "request": {
+        "op": "empty",
+        "method": "bind"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "empty/record",
+      "request": {
+        "op": "empty",
+        "method": "record"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "catalog",
+      "request": {
+        "op": "catalog"
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/result",
+          "catalog": true
+        }
+      ]
+    },
+    {
+      "name": "TN/invalid/zero-m",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 0,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/invalid/zero-n",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 0,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/invalid/zero-k",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 0,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/invalid/lda",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "lda": 1
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/invalid/ldb",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "ldb": 1
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/invalid/ldc",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "ldc": 1
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/unsupported/tail-m",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 17,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/tail-n",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 11,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/tail-k",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 65,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/tiny",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 1,
+          "n": 1,
+          "k": 1,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/decode",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 1,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/vector-a",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "lda": 641
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/vector-b",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "ldb": 641
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/overflow",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 4294967295,
+          "n": 4294967295,
+          "k": 4294967295,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/unsupported/too-many-tiles",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 1048576,
+          "n": 1048576,
+          "k": 64,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/plan/plain",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": false
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "TN/record/plain",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {},
+          {
+            "c": {
+              "buffer": 15
+            }
+          }
+        ],
+        "record_repeats": 2,
+        "release_owners": true
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "invocations": 2
+        }
+      },
+      "property": "record"
+    },
+    {
+      "name": "TN/plan/padded",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "lda": 648,
+          "ldb": 656,
+          "ldc": 103
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": false
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "TN/record/padded",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN",
+          "lda": 648,
+          "ldb": 656,
+          "ldc": 103
+        },
+        "bindings": [
+          {},
+          {
+            "c": {
+              "buffer": 15
+            }
+          }
+        ],
+        "record_repeats": 2,
+        "release_owners": true
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "invocations": 2
+        }
+      },
+      "property": "record"
+    },
+    {
+      "name": "TN/plan/split",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": false
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "TN/record/split",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {},
+          {
+            "c": {
+              "buffer": 15
+            }
+          }
+        ],
+        "record_repeats": 2,
+        "release_owners": true
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "invocations": 2
+        }
+      },
+      "property": "record"
+    },
+    {
+      "name": "TN/no-workspace",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "workspace_limit": 0
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "workspace_bytes": 0,
+          "split_tiles": 0
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "TN/rank",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/result",
+          "sorted_scores": true
+        }
+      ]
+    },
+    {
+      "name": "TN/rank-cost/negative",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "invalid_cost": "negative"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/rank-cost/nan",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "invalid_cost": "nan"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/rank-storage",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "invalid_storage": true
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/limits/max_shared",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "max_shared": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/limits/max_invocations",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "max_invocations": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "TN/limits/max_workgroup_x",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "max_workgroup_x": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "TN/limits/max_dispatch_x",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "max_dispatch_x": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/limits/max_storage_buffer_range",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "max_storage_buffer_range": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "TN/bind/a/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "a": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/a/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "a": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/a/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "a": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/a/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "a": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/b/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "b": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/b/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "b": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/b/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "b": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/b/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "b": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/c/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "c": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/c/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "c": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/c/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "c": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/c/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "c": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/workspace/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/workspace/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/workspace/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/bind/workspace/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/alias/c-a",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "c": {
+              "buffer": 11,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/alias/c-b",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "c": {
+              "buffer": 12,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/alias/workspace-a",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 11,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/alias/workspace-b",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 12,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/alias/workspace-c",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 13,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/alias/read-only",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "TN"
+        },
+        "bindings": [
+          {
+            "b": {
+              "buffer": 11
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "property": "record"
+    },
+    {
+      "name": "TN/record/null-command",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "null_command": true
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "TN/cache",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "repeat": 5,
+        "pipeline_cache": 99
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/audit/calls/create_pipeline",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "name": "TN/threads",
+      "request": {
+        "op": "parallel_prepare",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/audit/calls/create_pipeline",
+          "equals": 2
+        },
+        {
+          "path": "/result",
+          "all_equal": true
+        }
+      ]
+    },
+    {
+      "name": "NT/invalid/zero-m",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 0,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/invalid/zero-n",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 0,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/invalid/zero-k",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 0,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/invalid/lda",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "lda": 1
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/invalid/ldb",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "ldb": 1
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/invalid/ldc",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "ldc": 1
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/unsupported/tail-m",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 17,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/tail-n",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 11,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/tail-k",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 65,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/tiny",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 1,
+          "n": 1,
+          "k": 1,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/decode",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 1,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/vector-a",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "lda": 97
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/vector-b",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "ldb": 33
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/overflow",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 4294967295,
+          "n": 4294967295,
+          "k": 4294967295,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/unsupported/too-many-tiles",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 1048576,
+          "n": 1048576,
+          "k": 64,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/plan/plain",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": true
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "NT/record/plain",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {},
+          {
+            "c": {
+              "buffer": 15
+            }
+          }
+        ],
+        "record_repeats": 2,
+        "release_owners": true
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "invocations": 2
+        }
+      },
+      "property": "record"
+    },
+    {
+      "name": "NT/plan/padded",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "lda": 104,
+          "ldb": 48,
+          "ldc": 103
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": true
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "NT/record/padded",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT",
+          "lda": 104,
+          "ldb": 48,
+          "ldc": 103
+        },
+        "bindings": [
+          {},
+          {
+            "c": {
+              "buffer": 15
+            }
+          }
+        ],
+        "record_repeats": 2,
+        "release_owners": true
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "invocations": 2
+        }
+      },
+      "property": "record"
+    },
+    {
+      "name": "NT/plan/split",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": true
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "NT/record/split",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {},
+          {
+            "c": {
+              "buffer": 15
+            }
+          }
+        ],
+        "record_repeats": 2,
+        "release_owners": true
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "invocations": 2
+        }
+      },
+      "property": "record"
+    },
+    {
+      "name": "NT/no-workspace",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "workspace_limit": 0
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "workspace_bytes": 0,
+          "split_tiles": 0
+        }
+      },
+      "property": "selection"
+    },
+    {
+      "name": "NT/rank",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/result",
+          "sorted_scores": true
+        }
+      ]
+    },
+    {
+      "name": "NT/rank-cost/negative",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "invalid_cost": "negative"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/rank-cost/nan",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "invalid_cost": "nan"
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/rank-storage",
+      "request": {
+        "op": "rank",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "invalid_storage": true
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/limits/max_shared",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "environment": {
+          "limits": {
+            "max_shared": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/limits/max_invocations",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "environment": {
+          "limits": {
+            "max_invocations": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "NT/limits/max_workgroup_x",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "environment": {
+          "limits": {
+            "max_workgroup_x": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "NT/limits/max_dispatch_x",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "environment": {
+          "limits": {
+            "max_dispatch_x": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/limits/max_storage_buffer_range",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "environment": {
+          "limits": {
+            "max_storage_buffer_range": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_operation"
+      }
+    },
+    {
+      "name": "NT/bind/a/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "a": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/a/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "a": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/a/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "a": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/a/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "a": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/b/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "b": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/b/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "b": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/b/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "b": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/b/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "b": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/c/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "c": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/c/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "c": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/c/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "c": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/c/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "c": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/workspace/null",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/workspace/short",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "bytes": 0
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/workspace/misaligned",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "offset": 1
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/bind/workspace/overflow",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "offset": 18446744073709551360
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/alias/c-a",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "c": {
+              "buffer": 11,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/alias/c-b",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "c": {
+              "buffer": 12,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/alias/workspace-a",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 11,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/alias/workspace-b",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 12,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/alias/workspace-c",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "workspace": {
+              "buffer": 13,
+              "bytes": 33554432
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/alias/read-only",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 32,
+          "n": 32,
+          "k": 8192,
+          "orientation": "NT"
+        },
+        "bindings": [
+          {
+            "b": {
+              "buffer": 11
+            }
+          }
+        ]
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "property": "record"
+    },
+    {
+      "name": "NT/record/null-command",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "null_command": true
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "NT/cache",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        },
+        "repeat": 5,
+        "pipeline_cache": 99
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/audit/calls/create_pipeline",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "name": "NT/threads",
+      "request": {
+        "op": "parallel_prepare",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "NT"
+        }
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "checks": [
+        {
+          "path": "/audit/calls/create_pipeline",
+          "equals": 2
+        },
+        {
+          "path": "/result",
+          "all_equal": true
+        }
+      ]
+    },
+    {
+      "name": "invalid-orientation",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "invalid"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "moved-context",
+      "request": {
+        "op": "moved_context",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/caps/supported",
+      "request": {
+        "op": "capabilities"
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": true,
+          "family": "nvidia-sm75-10de-1f15",
+          "vendor_id": 4318,
+          "device_id": 7957,
+          "subgroup_size": 32
+        }
+      }
+    },
+    {
+      "name": "webgpu/caps/shader_f16",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "shader_f16": false
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/shader_f16",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "shader_f16": false
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/subgroups",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "subgroups": false
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/subgroups",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "subgroups": false
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/subgroup_matrix",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "subgroup_matrix": false
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/subgroup_matrix",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "subgroup_matrix": false
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/subgroup_size",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "subgroup_size": 16
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/subgroup_size",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "subgroup_size": 16
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/matrix_shapes",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "matrix_shapes": false
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/matrix_shapes",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "matrix_shapes": false
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/matrix_m",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "matrix_m": 8
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/matrix_m",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "matrix_m": 8
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/matrix_n",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "matrix_n": 8
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/matrix_n",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "matrix_n": 8
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/matrix_k",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "matrix_k": 8
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/matrix_k",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "matrix_k": 8
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/matrix_input",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "matrix_input": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/matrix_input",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "matrix_input": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/caps/matrix_result",
+      "request": {
+        "op": "capabilities",
+        "environment": {
+          "caps": {
+            "matrix_result": 2
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "supported": false
+        }
+      }
+    },
+    {
+      "name": "webgpu/attach/matrix_result",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "matrix_result": 2
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/device-feature/shader_f16",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "enabled": {
+            "shader_f16": false
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/device-feature/subgroups",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "enabled": {
+            "subgroups": false
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/device-feature/subgroup_matrix",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "enabled": {
+            "subgroup_matrix": false
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/null/adapter",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "handles": {
+          "adapter": false
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/null/device",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "handles": {
+          "device": false
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/unknown-profile",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "caps": {
+            "vendor_id": 0,
+            "device_id": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/extrapolated-profile",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "allow_extrapolated_profile": true,
+        "environment": {
+          "caps": {
+            "vendor_id": 0,
+            "device_id": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "ok",
+        "result": {
+          "extrapolated": true,
+          "family": "unvalidated-sm75-transfer"
+        }
+      }
+    },
+    {
+      "name": "webgpu/limits/storage_bindings",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "storage_bindings": 3
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/limits/uniform_bindings",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "uniform_bindings": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/limits/bindings",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "bindings": 4
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/limits/uniform_bytes",
+      "request": {
+        "op": "plan",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "limits": {
+            "uniform_bytes": 63
+          }
+        }
+      },
+      "expect": {
+        "status": "unsupported_device"
+      }
+    },
+    {
+      "name": "webgpu/physical-size/a",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "buffer_sizes": {
+            "11": 256
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/storage-usage/a",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "buffer_usages": {
+            "11": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/physical-size/b",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "buffer_sizes": {
+            "12": 256
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/storage-usage/b",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "buffer_usages": {
+            "12": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/physical-size/c",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "buffer_sizes": {
+            "13": 256
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/storage-usage/c",
+      "request": {
+        "op": "bind",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "buffer_usages": {
+            "13": 0
+          }
+        }
+      },
+      "expect": {
+        "status": "invalid_argument"
+      }
+    },
+    {
+      "name": "webgpu/fault/adapter_info/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "adapter_info",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/adapter_info/2",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "adapter_info",
+            "nth": 2
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/device_limits/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "device_limits",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_bind_group_layout/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_bind_group_layout",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_pipeline_layout/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_pipeline_layout",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_shader/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_shader",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_shader/2",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_shader",
+            "nth": 2
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_pipeline/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_pipeline",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_pipeline/2",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_pipeline",
+            "nth": 2
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_buffer/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_buffer",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_buffer/2",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_buffer",
+            "nth": 2
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/map_buffer/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "map_buffer",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/create_bind_group/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "create_bind_group",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    },
+    {
+      "name": "webgpu/fault/begin_pass/1",
+      "request": {
+        "op": "record",
+        "problem": {
+          "m": 96,
+          "n": 32,
+          "k": 640,
+          "orientation": "TN"
+        },
+        "environment": {
+          "fail": {
+            "function": "begin_pass",
+            "nth": 1
+          }
+        }
+      },
+      "expect": {
+        "status": "webgpu_error"
+      }
+    }
+  ]
+}

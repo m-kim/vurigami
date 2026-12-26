@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.23)
+project(VurigamiCombinedConsumer LANGUAGES CXX)
+include(CTest)
+find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
+find_package(OrigamiWebGPU 0.1 CONFIG REQUIRED)
+add_executable(combined_consumer main.cpp)
+target_link_libraries(combined_consumer PRIVATE Origami::Vulkan Origami::WebGPU)
+add_test(NAME combined_consumer COMMAND combined_consumer)

@@ -24,11 +24,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix='origami-library-') as directory:
         task=Path(directory);source=task/'source';build=task/'build';stage=task/'stage';relocated=task/'relocated'
         source.mkdir()
-        for directory in ['library','core','tests','cmake','docs']:
-            shutil.copytree(ROOT/directory,source/directory,ignore=shutil.ignore_patterns('__pycache__'))
+        for directory in ['backends','core','tests','cmake','docs']:
+            shutil.copytree(ROOT/directory,source/directory,ignore=shutil.ignore_patterns('__pycache__','probe.cpp','DAWN_LICENSE'))
         for name in ['CMakeLists.txt','CMakePresets.json','README.md','LICENSE']:
             shutil.copyfile(ROOT/name,source/name)
-        shutil.copytree(ROOT/'tools/library',source/'tools/library',ignore=shutil.ignore_patterns('__pycache__'))
+        (source/'tools/library').mkdir(parents=True)
+        shutil.copyfile(ROOT/'tools/library/package.py',source/'tools/library/package.py')
+        shutil.copytree(ROOT/'tools/webgpu',source/'tools/webgpu',ignore=shutil.ignore_patterns('__pycache__'))
         args=options.cmake_arg
         commands=[['cmake','-S',str(source),'-B',str(build),'-DCMAKE_BUILD_TYPE=Release','-DVURIGAMI_BUILD_EXAMPLES=OFF',
                    '-DBUILD_TESTING=OFF','-DCMAKE_INSTALL_PREFIX='+str(stage)]+args,

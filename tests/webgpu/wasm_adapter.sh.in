@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "@NODE_EXECUTABLE@" "@PROJECT_SOURCE_DIR@/tools/webgpu/wasm_adapter.cjs" "@CMAKE_CURRENT_BINARY_DIR@/origami_test_adapter.js"

@@ -8,12 +8,12 @@ import subprocess
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
-SOURCES=[ROOT/'library/src',ROOT/'core/src']
+SOURCES=[ROOT/'core/src',ROOT/'backends/vulkan/src',ROOT/'backends/webgpu/src']
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--minimum-lines',type=float,default=95)
     args=p.parse_args();build=args.build.resolve();files=[]
     with tempfile.TemporaryDirectory(prefix='vurigami-gcov-') as directory:
-        notes=sorted(note for directory in build.rglob('CMakeFiles') for directory in directory.iterdir() if directory.name in ['origami_vulkan.dir','origami_core.dir'] for note in directory.rglob('*.gcno'))
+        notes=sorted(note for directory in build.rglob('CMakeFiles') for directory in directory.iterdir() if directory.name in ['origami_vulkan.dir','origami_webgpu.dir','origami_core.dir'] for note in directory.rglob('*.gcno'))
         for index,note in enumerate(notes):
             destination=Path(directory)/str(index);destination.mkdir()
             subprocess.run(['gcov','--json-format','--branch-probabilities','--branch-counts',str(note)],cwd=destination,check=True,stdout=subprocess.DEVNULL)
@@ -25,7 +25,9 @@ def main():
                 files.append(dict(file=str(path.relative_to(ROOT)),lines=len(lines),covered_lines=sum(x['count']>0 for x in lines),
                                   branches=len(branches),covered_branches=sum(x['count']>0 for x in branches),
                                   uncovered_lines=[x['line_number'] for x in lines if not x['count']]))
-    assert len(files)==3,files
+    cache=(build/'CMakeCache.txt').read_text()
+    expected=2+sum(f'VURIGAMI_BUILD_{backend}:BOOL=ON' in cache for backend in ['VULKAN','WEBGPU'])
+    assert len(files)==expected,(expected,files)
     lines=sum(x['lines'] for x in files);covered=sum(x['covered_lines'] for x in files)
     branches=sum(x['branches'] for x in files);taken=sum(x['covered_branches'] for x in files)
     result=dict(status='PASS' if covered/lines*100>=args.minimum_lines else 'FAIL',line_percent=100*covered/lines,

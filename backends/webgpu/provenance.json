@@ -1,0 +1,29 @@
+{
+  "source": "/home/mark/Projects/vulkan_origami",
+  "commit": "510b56a6251ac7f1bfa1e2937069743ecb96d5eb",
+  "description": "Origin snapshot before backend adaptation. C++ selector/model/profile sources and numerical/selector fixtures retain these hashes; backend adapters and API fixtures are explicitly ported.",
+  "copied_origin_sha256": {
+    "LICENSE": "780a58c828548b253addd76e8e9bd7ddf8040640c8365e005e11af939c307139",
+    "tests/VULKAN_PROTOCOL_REFERENCE.md": "eb7c43f9ea58a1781e40ddec96ff03acbe46c9ea0ffa9a825da7a3e40de2b79c",
+    "library/LICENSE.NVIDIA": "40e7370f1ba8498ff948896293662d0ce745cce83551f9ccbfb0891065eab315",
+    "library/LICENSE": "780a58c828548b253addd76e8e9bd7ddf8040640c8365e005e11af939c307139",
+    "library/src/internal/layouts.hpp": "391a17b2b3c822a7f806a79d359d8f9a7a02679ffaf14668dabbb30e6943f1b6",
+    "library/src/internal/tn/origami_sk.hpp": "5d5b89a2cbc4771d72accbad90635b11edfd29f1697ff8fc04630196f83c2237",
+    "library/src/internal/tn/profile.inc": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676",
+    "library/src/internal/tn/model.cpp": "3f779113ea76fef385687800eb51c3d7b6752a325741ba9dc6e75e8444c4009d",
+    "library/src/internal/nt/profile.inc": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676",
+    "library/src/internal/nt/model.cpp": "3396e3804fddbaf65edc9131336f08218b5938ac3cd593d82b80c814d9117dfc",
+    "library/src/internal/nt/origami_nt.hpp": "2cb6fc0f2c34f5bc7b872b775513b4c9095d03b652c8ad09ef97915f643df860",
+    "tests/support/json.hpp": "1e18f074dcbe3498c0e015ce165b4429c42f4951335888c0bc6753db709879f7",
+    "tests/adapters/cpp.cpp": "0ddf87f1bd7d87307ed8b2a7e2683ac4c56e184fe114c274b44e62afde08a5fe",
+    "tests/fixtures/vulkan-api-v1.json": "2e93d1ce08ed24e471fd0647711aaa01bdde0f16a58241a41b731b745e1fc956",
+    "tests/fixtures/selector-v1.json": "ebe25ab3454955b2dd9b4f7c1cd5624b4276a3738fb35847b29a4fa400773ca4",
+    "tests/fixtures/api-v1.json": "2e93d1ce08ed24e471fd0647711aaa01bdde0f16a58241a41b731b745e1fc956",
+    "tests/fixtures/numerics-v1.json": "1ab66115d9fac9c6ccc0d15a239699443709cf1625a72a008a5d01b5e5cc9e4f",
+    "tests/conformance/fixtures.py": "ad7c0073cad7ee28160ee708fbe71c1511f523613c5b07e9a1607294ec45e7d9",
+    "tests/conformance/test_protocol.py": "59e3b1329026674d59f0f6566ecf45a1fc5a5f2dc6fef60c2eff6c3dc28a75e9",
+    "tests/conformance/run.py": "2334c5d96f736ba5eb1059eac16c53418f8a505c6578b7f336367df7c58fb8a7",
+    "tests/conformance/spec.py": "d7c81642fb433bb1ba7284e769a503e2d9661a6ee9d7d8663ec3b319470a9ff6",
+    "tests/conformance/gpu.py": "d54aef903062cf56cc31862797be6057367a9007418c76b2f38930c9ac40ccfd"
+  }
+}

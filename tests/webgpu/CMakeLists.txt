@@ -1,0 +1,25 @@
+add_executable(origami_test_adapter adapters/cpp.cpp support/mock_webgpu.cpp)
+target_include_directories(origami_test_adapter PRIVATE
+    support "${Vurigami_SOURCE_DIR}/tests/support" "${Vurigami_SOURCE_DIR}/backends/webgpu/src")
+target_link_libraries(origami_test_adapter PRIVATE Origami::WebGPU Threads::Threads)
+vurigami_configure_target(origami_test_adapter)
+if(EMSCRIPTEN)
+    target_link_options(origami_test_adapter PRIVATE
+        -sMODULARIZE -sEXPORT_NAME=createOrigamiTests -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,node
+        "-sEXPORTED_FUNCTIONS=['_main','_origami_request','_malloc','_free']"
+        "-sEXPORTED_RUNTIME_METHODS=['ccall','lengthBytesUTF8','stringToUTF8','UTF8ToString']")
+    list(GET CMAKE_CROSSCOMPILING_EMULATOR 0 NODE_EXECUTABLE)
+    configure_file(wasm_adapter.sh.in wasm_adapter @ONLY)
+    file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/wasm_adapter"
+        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    set(adapter "${CMAKE_CURRENT_BINARY_DIR}/wasm_adapter")
+    set(mode --wasm)
+else()
+    set(adapter $<TARGET_FILE:origami_test_adapter>)
+endif()
+add_test(NAME webgpu_conformance COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conformance/run.py" ${mode}
+    --adapter "${adapter}" --report "${Vurigami_BINARY_DIR}/webgpu-conformance.json")
+add_test(NAME webgpu_protocol_and_oracles COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conformance/test_protocol.py" "${adapter}")
+set_tests_properties(webgpu_conformance webgpu_protocol_and_oracles PROPERTIES LABELS "cpu;webgpu" TIMEOUT 180)

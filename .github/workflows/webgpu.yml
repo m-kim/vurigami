@@ -1,0 +1,64 @@
+name: C++ WebGPU and WebAssembly conformance
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: .deps/webgpu
+          key: wasm-${{ runner.os }}-${{ hashFiles('tools/webgpu/dependencies.json') }}
+      - run: python3 tools/webgpu/bootstrap.py
+      - name: Compile and run the same C++ as Wasm
+        shell: bash
+        run: |
+          source .deps/webgpu/emsdk/emsdk_env.sh
+          cmake --preset wasm
+          cmake --build --preset wasm -j 2
+          ctest --preset wasm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wasm-conformance
+          path: |
+            build/wasm/webgpu-conformance.json
+            build/wasm/Testing/Temporary/LastTest.log
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: .deps/webgpu
+          key: native-${{ runner.os }}-${{ hashFiles('tools/webgpu/dependencies.json') }}
+      - run: python3 tools/webgpu/bootstrap.py --native-only
+      - run: cmake --preset webgpu-native
+      - run: cmake --build --preset webgpu-native -j 2
+      - run: ctest --preset webgpu-native
+      - run: cmake --install build/webgpu-native
+      - name: Installed C++ consumer
+        run: |
+          cmake -S tests/webgpu/consumer -B build/consumer -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/install/webgpu-native -DDawn_DIR=${{ github.workspace }}/.deps/webgpu/dawn/lib64/cmake/Dawn
+          cmake --build build/consumer -j 2
+          ./build/consumer/consumer
+      - run: cmake --preset webgpu-coverage
+      - run: cmake --build --preset webgpu-coverage -j 2
+      - run: ctest --preset webgpu-coverage
+      - run: python3 tests/scripts/coverage.py --build build/webgpu-coverage --report build/webgpu-coverage.json
+      - run: python3 tests/scripts/mutations.py --backend webgpu --report build/mutations.json
+      - run: cmake --preset webgpu-sanitizers
+      - run: cmake --build --preset webgpu-sanitizers -j 2
+      - run: ctest --preset webgpu-sanitizers
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-conformance
+          path: |
+            build/webgpu-native/webgpu-conformance.json
+            build/webgpu-coverage.json
+            build/mutations.json

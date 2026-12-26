@@ -87,7 +87,7 @@ def check_record(request,response,kernel):
 def cases():
     data=json.loads((HERE.parent/'fixtures/api-v1.json').read_text());assert data['protocol']==1
     goldens=HERE.parent/'fixtures/selector-v1.json'
-    snapshots=json.loads(goldens.read_text())['cases'] if goldens.exists() else []
+    snapshots=json.loads(goldens.read_text())['cases']
     return data['cases']+snapshots+list(generated())
 
 def main():

@@ -36,7 +36,7 @@ Json execute(const Json& r){
 }
 }
 int main(){std::string line;while(std::getline(std::cin,line)){
- Json response=Json::Object{{"protocol",1},{"id",nullptr},{"audit",Json::Object{{"live",0},{"created",0},{"destroyed",0}}}};
+ Json response=Json::Object{{"protocol",1},{"id",nullptr},{"audit",Json::Object{{"live",0},{"created",Json::Object{}},{"destroyed",Json::Object{}},{"calls",Json::Object{}},{"events",Json::Array{}}}}};
  try{auto request=Json::parse(line);response["id"]=request.at("id");if(request.at("protocol").u64()!=1)throw std::runtime_error("unsupported protocol");
  try{response["result"]=execute(request);response["status"]="ok";}catch(const std::invalid_argument&){response["status"]="invalid_argument";}}
  catch(const std::exception& error){response["status"]="adapter_error";response["message"]=error.what();}

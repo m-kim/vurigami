@@ -1,0 +1,159 @@
+#include <origami/webgpu.hpp>
+#include "backend.hpp"
+#include "shaders.hpp"
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <mutex>
+#include <vector>
+namespace origami::webgpu {
+namespace {
+void require(bool x,const char* text){if(!x)throw Error(Status::invalid_argument,text);}
+void gpu(bool x,const char* text){if(!x)throw Error(Status::webgpu_error,text);}
+WGPUStringView text(const std::string& s){return {s.data(),s.size()};}
+void features(WGPUDevice d){
+    for(auto f:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
+        require(wgpuDeviceHasFeature(d,f),"device must enable shader-f16, subgroups and subgroup matrices");
+}
+void validate(const Gemm& g){
+    require(g.orientation==Orientation::TN||g.orientation==Orientation::NT,"unknown orientation");
+    require(g.m&&g.n&&g.k,"zero GEMM dimension");
+    const bool tn=g.orientation==Orientation::TN;
+    require(g.lda>=(tn?g.k:g.m)&&g.ldb>=(tn?g.k:g.n)&&g.ldc>=g.m,"invalid leading dimensions");
+    if(uint64_t(tn?g.m:g.k)*g.lda>UINT32_MAX||uint64_t(tn?g.n:g.k)*g.ldb>UINT32_MAX||uint64_t(g.n)*g.ldc>UINT32_MAX)
+        throw Error(Status::unsupported_operation,"operation exceeds 32-bit shader indexing");
+}
+}
+Capabilities query(WGPUAdapter adapter){
+    require(adapter,"query requires an adapter");Capabilities c;
+    WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;
+    gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query adapter info");
+    c.vendor_id=info.vendorID;c.device_id=info.deviceID;c.subgroup_size=info.subgroupMaxSize;
+    bool subgroup=info.subgroupMinSize==32&&info.subgroupMaxSize==32;
+    wgpuAdapterInfoFreeMembers(info);
+    c.family=c.vendor_id==0x10de&&c.device_id==0x1f15?"nvidia-sm75-10de-1f15":"unvalidated-sm75-transfer";
+    for(auto feature:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
+        if(!wgpuAdapterHasFeature(adapter,feature)){c.reason="required shader-f16/subgroup-matrix features unavailable";return c;}
+    if(!subgroup){c.reason="this kernel family requires fixed 32-lane subgroups";return c;}
+    WGPUAdapterPropertiesSubgroupMatrixConfigs configs=WGPU_ADAPTER_PROPERTIES_SUBGROUP_MATRIX_CONFIGS_INIT;
+    info=WGPU_ADAPTER_INFO_INIT;info.nextInChain=&configs.chain;
+    gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query matrix configurations");
+    for(size_t i=0;i<configs.configCount;i++){const auto& s=configs.configs[i];
+        c.supported|=s.M==16&&s.N==16&&s.K==16&&s.componentType==WGPUSubgroupMatrixComponentType_F16&&s.resultComponentType==WGPUSubgroupMatrixComponentType_F32;
+    }
+    wgpuAdapterInfoFreeMembers(info);c.reason=c.supported?"supported":"16x16x16 FP16/FP32 subgroup matrices required";return c;
+}
+namespace detail {
+struct Context {
+    AttachInfo attach;Capabilities caps;WGPULimits limits=WGPU_LIMITS_INIT;
+    WGPUBindGroupLayout descriptors=nullptr;WGPUPipelineLayout layout=nullptr;WGPUComputePipeline reduction=nullptr;WGPUBuffer dummy=nullptr;
+    std::map<std::string,WGPUComputePipeline> pipelines;std::mutex mutex;
+    ~Context(){
+        for(auto& p:pipelines)wgpuComputePipelineRelease(p.second);
+        if(reduction)wgpuComputePipelineRelease(reduction);
+        if(dummy)wgpuBufferRelease(dummy);
+        if(layout)wgpuPipelineLayoutRelease(layout);
+        if(descriptors)wgpuBindGroupLayoutRelease(descriptors);
+    }
+    WGPUComputePipeline pipeline(const origami_layouts::Kernel* kernel,bool tn){
+        std::string id=kernel?kernel->id:"reduce",source;
+        if(kernel){
+            source="enable f16;enable chromium_experimental_subgroup_matrix;\nconst TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+"u;const TK:u32="+std::to_string(kernel->depth_u)+"u;const WM:u32="+std::to_string(kernel->wn)+"u;const WN:u32="+std::to_string(kernel->wm)+"u;const THREADS:u32="+std::to_string(kernel->threads)+"u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+gemm_wgsl;
+        }else source=reduce_wgsl;
+        WGPUShaderSourceWGSL wgsl=WGPU_SHADER_SOURCE_WGSL_INIT;wgsl.code=text(source);
+        WGPUShaderModuleDescriptor mi=WGPU_SHADER_MODULE_DESCRIPTOR_INIT;mi.nextInChain=&wgsl.chain;mi.label=text(id);
+        auto module=wgpuDeviceCreateShaderModule(attach.device,&mi);gpu(module,"create shader module");
+        WGPUComputePipelineDescriptor ci=WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;ci.layout=layout;ci.label=text(id);ci.compute.module=module;ci.compute.entryPoint={"main",4};
+        auto result=wgpuDeviceCreateComputePipeline(attach.device,&ci);wgpuShaderModuleRelease(module);gpu(result,"create compute pipeline");return result;
+    }
+};
+struct Plan {std::shared_ptr<Context> context;Gemm problem;PlanInfo info;origami_layouts::Plan selection;WGPUComputePipeline pipeline=nullptr;};
+struct Invocation {
+    std::shared_ptr<Plan> plan;WGPUBindGroup group=nullptr;WGPUBuffer params=nullptr;
+    ~Invocation(){if(group)wgpuBindGroupRelease(group);if(params)wgpuBufferRelease(params);}
+};
+}
+Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Context>()){
+    require(attach.device,"attach requires a device");impl_->attach=attach;impl_->caps=query(attach.adapter);
+    if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
+    require(attach.allow_extrapolated_profile||impl_->caps.family=="nvidia-sm75-10de-1f15","unknown device requires explicit permission to use the extrapolated SM75 profile");
+    features(attach.device);gpu(wgpuDeviceGetLimits(attach.device,&impl_->limits)==WGPUStatus_Success,"query enabled device limits");
+    const auto& l=impl_->limits;
+    if(l.maxStorageBuffersPerShaderStage<4||l.maxUniformBuffersPerShaderStage<1||l.maxBindingsPerBindGroup<5||l.maxUniformBufferBindingSize<64||l.maxComputeInvocationsPerWorkgroup<256||l.maxComputeWorkgroupSizeX<256)
+        throw Error(Status::unsupported_device,"insufficient enabled device binding/reduction limits");
+    std::array<WGPUBindGroupLayoutEntry,5> entries{};
+    for(unsigned i=0;i<5;i++){entries[i]=WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;entries[i].binding=i;entries[i].visibility=WGPUShaderStage_Compute;entries[i].buffer.type=i<2?WGPUBufferBindingType_ReadOnlyStorage:i<4?WGPUBufferBindingType_Storage:WGPUBufferBindingType_Uniform;entries[i].buffer.minBindingSize=i==4?64:0;}
+    WGPUBindGroupLayoutDescriptor di=WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;di.entryCount=5;di.entries=entries.data();
+    impl_->descriptors=wgpuDeviceCreateBindGroupLayout(attach.device,&di);gpu(impl_->descriptors,"create bind group layout");
+    WGPUPipelineLayoutDescriptor li=WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;li.bindGroupLayoutCount=1;li.bindGroupLayouts=&impl_->descriptors;
+    impl_->layout=wgpuDeviceCreatePipelineLayout(attach.device,&li);gpu(impl_->layout,"create pipeline layout");
+    WGPUBufferDescriptor bi=WGPU_BUFFER_DESCRIPTOR_INIT;bi.size=1024;bi.usage=WGPUBufferUsage_Storage;
+    impl_->dummy=wgpuDeviceCreateBuffer(attach.device,&bi);gpu(impl_->dummy,"create unused scratch buffer");
+    impl_->reduction=impl_->pipeline(nullptr,true);
+}
+Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const Gemm& g,const origami_layouts::Plan& choice){
+    require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;const auto& k=choice.kernel;
+    bool tn=g.orientation==Orientation::TN;auto a=2ULL*(tn?g.m:g.k)*g.lda,b=2ULL*(tn?g.n:g.k)*g.ldb,c=4ULL*g.n*g.ldc;
+    if(a>l.maxStorageBufferBindingSize||b>l.maxStorageBufferBindingSize||c>l.maxStorageBufferBindingSize||choice.workspace>l.maxStorageBufferBindingSize||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||choice.groups>l.maxComputeWorkgroupsPerDimension||(choice.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))
+        throw Error(Status::unsupported_operation,"no legal kernel within enabled WebGPU limits");
+    auto p=std::make_shared<detail::Plan>();p->context=ctx;p->problem=g;p->selection=choice;
+    p->info={k.id,ctx->caps.family,k.tm,k.tn,k.depth_u,choice.groups,choice.split_tiles,choice.workspace,a,b,c,!tn||ctx->caps.family!="nvidia-sm75-10de-1f15"};
+    std::lock_guard<std::mutex> lock(ctx->mutex);auto found=ctx->pipelines.find(k.id);
+    if(found==ctx->pipelines.end()){
+        auto pipeline=ctx->pipeline(&k,tn);
+        try{found=ctx->pipelines.emplace(k.id,pipeline).first;}catch(...){wgpuComputePipelineRelease(pipeline);throw;}
+    }
+    p->pipeline=found->second;return origami::webgpu::Plan(p);
+}
+Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
+    require(impl_!=nullptr,"empty context");validate(g);bool tn=g.orientation==Orientation::TN;
+    origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT};
+    auto candidates=origami_layouts::enumerate(problem);const auto& l=impl_->limits;
+    const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
+    for(const auto& p:candidates){const auto& k=p.kernel;
+        if(p.workspace>options.workspace_limit||p.workspace>l.maxStorageBufferBindingSize||p.groups>l.maxComputeWorkgroupsPerDimension||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||(p.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))continue;
+        double score=origami_layouts::score(problem,p,options.warm_cache);
+        if(score<best_score||(score==best_score&&best&&p.id<best->id)){best=&p;best_score=score;}
+    }
+    if(!best)throw Error(Status::unsupported_operation,"no legal kernel within shape, workspace and enabled device limits");
+    return detail::Access::prepare_exact(*this,g,*best);
+}
+Plan::Plan(std::shared_ptr<detail::Plan> p):impl_(std::move(p)){}
+const PlanInfo& Plan::info()const{require(impl_!=nullptr,"empty plan");return impl_->info;}
+Invocation::Invocation(std::shared_ptr<detail::Invocation> p):impl_(std::move(p)){}
+Invocation Plan::bind(const Bindings& bindings)const{
+    require(impl_!=nullptr,"empty plan");const auto& p=*impl_;const auto& ctx=*p.context;const auto& g=p.problem;const auto& s=p.selection;
+    std::array<BufferView,4> views{bindings.b,bindings.a,bindings.c,bindings.workspace};std::array<uint64_t,4> bytes{p.info.b_bytes,p.info.a_bytes,p.info.c_bytes,p.info.workspace_bytes};
+    if(!bytes[3]){views[3]={ctx.dummy,0,1024};bytes[3]=1024;}
+    for(unsigned i=0;i<4;i++){
+        require(views[i].buffer&&views[i].bytes>=bytes[i],"missing or undersized buffer view");
+        require(views[i].offset%ctx.limits.minStorageBufferOffsetAlignment==0,"buffer offset violates device alignment");
+        require(views[i].offset<=UINT64_MAX-bytes[i],"buffer view address overflow");
+        require(views[i].offset+bytes[i]<=wgpuBufferGetSize(views[i].buffer),"buffer view exceeds physical buffer size");
+        require((wgpuBufferGetUsage(views[i].buffer)&WGPUBufferUsage_Storage)!=0,"buffer lacks STORAGE usage");
+    }
+    auto overlaps=[&](unsigned i,unsigned j){return views[i].buffer==views[j].buffer&&views[i].offset<views[j].offset+bytes[j]&&views[j].offset<views[i].offset+bytes[i];};
+    require(!overlaps(0,2)&&!overlaps(1,2),"output must not overlap inputs");
+    if(p.info.workspace_bytes)require(!overlaps(0,3)&&!overlaps(1,3)&&!overlaps(2,3),"workspace must not overlap operands");
+    auto invocation=std::make_shared<detail::Invocation>();invocation->plan=impl_;
+    WGPUBufferDescriptor bi=WGPU_BUFFER_DESCRIPTOR_INIT;bi.size=64;bi.usage=WGPUBufferUsage_Uniform;bi.mappedAtCreation=true;
+    invocation->params=wgpuDeviceCreateBuffer(ctx.attach.device,&bi);gpu(invocation->params,"create immutable uniform buffer");
+    uint32_t params[]{g.n,g.m,g.k,g.ldb,g.lda,g.ldc,s.kernel.tn,s.kernel.tm,s.kernel.depth_u,2,0,s.groups,s.slots,0,0,0};
+    void* mapped=wgpuBufferGetMappedRange(invocation->params,0,64);gpu(mapped,"map uniform buffer");std::memcpy(mapped,params,64);wgpuBufferUnmap(invocation->params);
+    std::array<WGPUBindGroupEntry,5> entries{};
+    for(unsigned i=0;i<5;i++){entries[i]=WGPU_BIND_GROUP_ENTRY_INIT;entries[i].binding=i;entries[i].buffer=i<4?views[i].buffer:invocation->params;entries[i].offset=i<4?views[i].offset:0;entries[i].size=i<4?bytes[i]:64;}
+    WGPUBindGroupDescriptor di=WGPU_BIND_GROUP_DESCRIPTOR_INIT;di.layout=ctx.descriptors;di.entryCount=5;di.entries=entries.data();
+    invocation->group=wgpuDeviceCreateBindGroup(ctx.attach.device,&di);gpu(invocation->group,"create immutable bind group");return Invocation(invocation);
+}
+void Invocation::record(WGPUCommandEncoder command)const{
+    require(impl_!=nullptr&&command,"record requires invocation and command encoder");const auto& p=*impl_->plan;
+    auto pass=[&](WGPUComputePipeline pipeline,uint32_t groups){
+        auto encoder=wgpuCommandEncoderBeginComputePass(command,nullptr);gpu(encoder,"begin compute pass");
+        wgpuComputePassEncoderSetPipeline(encoder,pipeline);wgpuComputePassEncoderSetBindGroup(encoder,0,impl_->group,0,nullptr);wgpuComputePassEncoderDispatchWorkgroups(encoder,groups,1,1);wgpuComputePassEncoderEnd(encoder);wgpuComputePassEncoderRelease(encoder);
+    };
+    pass(p.pipeline,p.selection.groups);
+    if(p.selection.split_tiles)pass(p.context->reduction,uint32_t((uint64_t(p.problem.m)*p.problem.n+255)/256));
+}
+}

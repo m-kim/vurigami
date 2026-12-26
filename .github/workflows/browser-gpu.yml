@@ -1,0 +1,28 @@
+name: C++ Wasm physical browser GPU validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: [self-hosted, linux, x64, origami-webgpu-sm75]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/webgpu/bootstrap.py
+      - name: Build Wasm and run portable tests
+        shell: bash
+        run: |
+          source .deps/webgpu/emsdk/emsdk_env.sh
+          cmake --preset wasm
+          cmake --build --preset wasm -j 2
+          ctest --preset wasm
+      - name: Chromium C++ Wasm and real WGSL GEMMs
+        run: python3 tools/webgpu/browser_tests.py --build build/wasm --allow-nvidia-f16-workaround --report build/browser.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-browser-gpu
+          path: |
+            build/browser.json
+            build/browser.driver.log

@@ -28,7 +28,7 @@
       "not": {"required": ["status"]},
       "properties": {
         "protocol": {"const": 1}, "id": {"$ref": "#/$defs/id"},
-        "op": {"enum": ["capabilities", "catalog", "empty", "plan", "bind", "record", "moved_context", "parallel_prepare", "enumerate", "make_plan", "rank", "gemm"]},
+        "op": {"enum": ["capabilities", "catalog", "empty", "plan", "bind", "record", "moved_context", "parallel_prepare", "enumerate", "make_plan", "rank", "gemm", "demo"]},
         "problem": {"$ref": "#/$defs/problem"}, "workspace_limit": {"$ref": "#/$defs/u64"},
         "warm_cache": {"type": "boolean"}, "environment": {"type": "object"},
         "bindings": {"type": "array", "items": {"type": "object", "properties": {
@@ -41,7 +41,7 @@
       "type": "object", "required": ["protocol", "id", "status"],
       "properties": {
         "protocol": {"const": 1}, "id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
-        "status": {"enum": ["ok", "unsupported_device", "unsupported_operation", "invalid_argument", "vulkan_error", "adapter_error"]},
+        "status": {"enum": ["ok", "unsupported_device", "unsupported_operation", "invalid_argument", "vulkan_error", "webgpu_error", "adapter_error"]},
         "result": {}, "message": {"type": "string"},
         "audit": {"type": "object", "required": ["live", "created", "destroyed", "calls", "events"], "properties": {
           "live": {"$ref": "#/$defs/u64"}, "created": {"type": "object"},

@@ -1,0 +1,41 @@
+{
+  "origin_commit": "510b56a6251ac7f1bfa1e2937069743ecb96d5eb",
+  "description": "Shared selector extraction. Only include paths changed; catalogue, coefficients and model calculations are preserved.",
+  "files": {
+    "include/origami/core/layouts.hpp": {
+      "origin": "library/src/internal/layouts.hpp",
+      "original_sha256": "391a17b2b3c822a7f806a79d359d8f9a7a02679ffaf14668dabbb30e6943f1b6",
+      "sha256": "e9e9a85db6b56768aa7c797c4e2db901838fe5fdb2c3577b98876029c03aa423"
+    },
+    "include/origami/core/tn/origami_sk.hpp": {
+      "origin": "library/src/internal/tn/origami_sk.hpp",
+      "original_sha256": "5d5b89a2cbc4771d72accbad90635b11edfd29f1697ff8fc04630196f83c2237",
+      "sha256": "5d5b89a2cbc4771d72accbad90635b11edfd29f1697ff8fc04630196f83c2237"
+    },
+    "include/origami/core/nt/origami_nt.hpp": {
+      "origin": "library/src/internal/nt/origami_nt.hpp",
+      "original_sha256": "2cb6fc0f2c34f5bc7b872b775513b4c9095d03b652c8ad09ef97915f643df860",
+      "sha256": "2cb6fc0f2c34f5bc7b872b775513b4c9095d03b652c8ad09ef97915f643df860"
+    },
+    "src/tn/model.cpp": {
+      "origin": "library/src/internal/tn/model.cpp",
+      "original_sha256": "3f779113ea76fef385687800eb51c3d7b6752a325741ba9dc6e75e8444c4009d",
+      "sha256": "9672eafaf0ab744ac281f8017e42578385089a99feb45e76ab8c03662964f34e"
+    },
+    "src/nt/model.cpp": {
+      "origin": "library/src/internal/nt/model.cpp",
+      "original_sha256": "3396e3804fddbaf65edc9131336f08218b5938ac3cd593d82b80c814d9117dfc",
+      "sha256": "cc361586e85f9ef2117f1af45b171782da7f7ef1b888eb65537f916177ebe5e4"
+    },
+    "src/tn/profile.inc": {
+      "origin": "library/src/internal/tn/profile.inc",
+      "original_sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676",
+      "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
+    },
+    "src/nt/profile.inc": {
+      "origin": "library/src/internal/nt/profile.inc",
+      "original_sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676",
+      "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "emscripten": "4.0.23",
+  "emsdk_commit": "8a318c8b9a41a21936328f0fdff3498d46b7b518",
+  "dawn_commit": "cb05afecc4626cabe204225664e3f01f70dbf125",
+  "dawn_release": "v20261222.150506",
+  "emdawn": {
+    "url": "https://github.com/google/dawn/releases/download/v20261222.150506/emdawnwebgpu_pkg-v20261222.150506.zip",
+    "sha256": "c3053f18de318d3007c91d25653f68d015920b0c466a205b2a5b9eddd29049c2"
+  },
+  "native_dawn": {
+    "url": "https://github.com/google/dawn/releases/download/v20261222.150506/Dawn-cb05afecc4626cabe204225664e3f01f70dbf125-ubuntu-latest-Release.tar.gz",
+    "sha256": "fe0c435ee5048207911c93fca51df1f095e5312837b129107b51d37c0019c621"
+  }
+}

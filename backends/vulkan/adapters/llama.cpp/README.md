@@ -12,7 +12,7 @@ Build and install [the library](../../README.md) first, then:
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
 git -C third_party/llama.cpp checkout ec7f3ac9ab33e46b136eb5ab6a76c4d81f57c7f1
-python3 library/adapters/llama.cpp/apply.py \
+python3 backends/vulkan/adapters/llama.cpp/apply.py \
   --source third_party/llama.cpp --output build/llama-origami-src
 cmake -S build/llama-origami-src -B build/llama-origami \
   -DGGML_VULKAN=ON -DGGML_VULKAN_ORIGAMI=ON \
