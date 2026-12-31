@@ -44,6 +44,7 @@ installed locally by `python3 tools/webgpu/bootstrap.py`; see
 | VURIGAMI_BUILD_VULKAN | ON native, OFF Emscripten | Discover/build Vulkan backend |
 | VURIGAMI_BUILD_WEBGPU | OFF native, ON Emscripten | Discover/build WebGPU backend |
 | BUILD_TESTING | ON when top-level | Register maintained tests |
+| VURIGAMI_BUILD_BENCHMARKS | OFF | Build timing tools for enabled backends; Vulkan initialization requires glslc |
 | VURIGAMI_BUILD_EXAMPLES | ON when top-level | Build examples for enabled backends |
 | VURIGAMI_GPU_TESTS | OFF | Register physical Vulkan tests |
 | VURIGAMI_WEBGPU_GPU_TESTS | OFF | Register physical WebGPU tests |
@@ -93,3 +94,8 @@ A parent can use `add_subdirectory()` or FetchContent on the root. Tests registe
 only when top-level; examples and installation default OFF when embedded. Python
 is unnecessary in an embedded library build even when the parent enables tests.
 No global language standard, compiler flags or output directories are imposed.
+
+The optional [WebGPU benchmark tools](../tools/webgpu/README.md) collect GPU
+timestamps, model-shape throughput, automatic kernel choices and telemetry.
+The [matched Vulkan/WebGPU comparison](../tools/vulkan/README.md) measures all
+three execution paths with identical model shapes, selection and validation.

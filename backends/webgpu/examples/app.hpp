@@ -32,7 +32,7 @@ struct App {
 #endif
     }
     void wait(const std::atomic<bool>& done){auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(90);while(!done.load()){expect(std::chrono::steady_clock::now()<deadline,"WebGPU callback timeout");poll();}}
-    App(){try{
+    explicit App(bool timestamps=false, uint64_t buffer_limit=1ULL<<30){try{
 #ifdef __EMSCRIPTEN__
         instance=wgpuCreateInstance(nullptr);expect(instance,"create WebGPU instance");
         for(unsigned attempt=0;attempt<3&&!adapter;attempt++){
@@ -52,9 +52,10 @@ struct App {
 #endif
         expect(adapter,"no WebGPU adapter");auto caps=origami::webgpu::query(adapter);if(!caps.supported)throw origami::webgpu::Error(origami::webgpu::Status::unsupported_device,caps.reason);
         WGPULimits available=WGPU_LIMITS_INIT;expect(wgpuAdapterGetLimits(adapter,&available)==WGPUStatus_Success,"query adapter limits");
-        WGPULimits requested=WGPU_LIMITS_INIT;requested.maxComputeWorkgroupStorageSize=available.maxComputeWorkgroupStorageSize;requested.maxComputeInvocationsPerWorkgroup=available.maxComputeInvocationsPerWorkgroup;requested.maxComputeWorkgroupSizeX=available.maxComputeWorkgroupSizeX;requested.maxStorageBufferBindingSize=std::min<uint64_t>(available.maxStorageBufferBindingSize,1ULL<<30);requested.maxBufferSize=std::min<uint64_t>(available.maxBufferSize,1ULL<<30);
-        WGPUFeatureName features[]={WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix};
-        WGPUDeviceDescriptor desc=WGPU_DEVICE_DESCRIPTOR_INIT;desc.requiredFeatureCount=3;desc.requiredFeatures=features;desc.requiredLimits=&requested;
+        WGPULimits requested=WGPU_LIMITS_INIT;requested.maxComputeWorkgroupStorageSize=available.maxComputeWorkgroupStorageSize;requested.maxComputeInvocationsPerWorkgroup=available.maxComputeInvocationsPerWorkgroup;requested.maxComputeWorkgroupSizeX=available.maxComputeWorkgroupSizeX;requested.maxStorageBufferBindingSize=std::min<uint64_t>(available.maxStorageBufferBindingSize,buffer_limit);requested.maxBufferSize=std::min<uint64_t>(available.maxBufferSize,buffer_limit);
+        std::vector<WGPUFeatureName> features{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix};
+        if(timestamps){expect(wgpuAdapterHasFeature(adapter,WGPUFeatureName_TimestampQuery),"timestamp-query unavailable");features.push_back(WGPUFeatureName_TimestampQuery);}
+        WGPUDeviceDescriptor desc=WGPU_DEVICE_DESCRIPTOR_INIT;desc.requiredFeatureCount=features.size();desc.requiredFeatures=features.data();desc.requiredLimits=&requested;
         desc.uncapturedErrorCallbackInfo.callback=[](WGPUDevice const*,WGPUErrorType,WGPUStringView message,void* user,void*){auto& app=*static_cast<App*>(user);std::lock_guard<std::mutex> guard(app.mutex);app.errors.append(message.data,message.length);app.errors+='\n';};desc.uncapturedErrorCallbackInfo.userdata1=this;
         struct DevicePending {std::atomic<bool> done{false};WGPUDevice device=nullptr;};DevicePending pending;
         WGPURequestDeviceCallbackInfo callback=WGPU_REQUEST_DEVICE_CALLBACK_INFO_INIT;callback.mode=WGPUCallbackMode_AllowSpontaneous;callback.userdata1=&pending;
