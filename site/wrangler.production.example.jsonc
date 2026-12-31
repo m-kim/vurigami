@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vurigami-benchmark",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-27",
+  "assets": {"directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"]},
+  "vars": {"SUBMISSIONS_ENABLED": "true", "TURNSTILE_SITE_KEY": "REPLACE_WITH_PUBLIC_SITE_KEY"},
+  "d1_databases": [{"binding": "DB", "database_name": "vurigami-results", "database_id": "REPLACE_WITH_DATABASE_ID", "migrations_dir": "migrations"}],
+  "r2_buckets": [{"binding": "RAW_RESULTS", "bucket_name": "vurigami-results"}],
+  "ratelimits": [{"name": "SUBMIT_LIMITER", "namespace_id": "2001", "simple": {"limit": 6, "period": 60}}],
+  "observability": {"enabled": false}
+}

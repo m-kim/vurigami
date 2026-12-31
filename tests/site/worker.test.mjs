@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {createHandler} from '../../site/worker.mjs';
+import {MAX_BODY_BYTES} from '../../site/public/benchmark-core.mjs';
+const fixture=JSON.parse(readFileSync(new URL('fixtures.json',import.meta.url))),{manifest,validRun}=fixture;
+function environment(){
+  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../../site/migrations/0001_results.sql',import.meta.url),'utf8'));
+  const db={prepare(sql){const s=sqlite.prepare(sql);return {bind(...args){return {first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)}),run:()=>s.run(...args)};}};},
+    async batch(statements){sqlite.exec('BEGIN');try{for(const s of statements)s.run();sqlite.exec('COMMIT');}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
+  const objects=new Map(),env={DB:db,RAW_RESULTS:{async put(k,v){objects.set(k,v);},async get(k){return objects.has(k)?{body:objects.get(k)}:null;},async delete(k){objects.delete(k);}},
+    SUBMISSIONS_ENABLED:'true',TURNSTILE_SITE_KEY:'public-key',TURNSTILE_SECRET_KEY:'private-test-key',SUBMIT_LIMITER:{async limit(){return {success:true};}},ASSETS:{async fetch(){return new Response('static asset');}}};
+  return {env,sqlite,objects};
+}
+const challenge=async()=>Response.json({success:true,action:'benchmark-submit',hostname:'benchmark.example'});
+function request(run=validRun,opts={}){
+  return new Request('https://benchmark.example/api/submit',{method:'POST',headers:{Origin:'https://benchmark.example','Content-Type':'application/json',...opts.headers},body:opts.body??JSON.stringify({run,turnstileToken:'one-use-token'})});
+}
+test('complete submission persists raw JSON plus transactional SQL summaries, then lists and downloads',async()=>{
+  const {env,sqlite,objects}=environment();let verification;
+  const handler=createHandler(manifest,async(u,o)=>{verification={u,body:JSON.parse(o.body)};return challenge();});
+  const response=await handler(request(),env);assert.equal(response.status,201);const result=await response.json();assert.ok(Math.abs(result.score-fixture.expected.score)<1e-14);
+  assert.equal(verification.body.secret,'private-test-key');assert.equal(objects.size,1);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM runs').get().n,1);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM case_results').get().n,2);
+  const raw=JSON.parse([...objects.values()][0]);assert.equal(raw.cases[0].response.result.timestamp_ticks_ns[0][0],validRun.cases[0].response.result.timestamp_ticks_ns[0][0]);assert.equal(raw.turnstileToken,undefined);
+  const list=await (await handler(new Request('https://benchmark.example/api/leaderboard'),env)).json();assert.equal(list.runs.length,1);assert.equal(list.selfReported,true);
+  const download=await handler(new Request(`https://benchmark.example/api/runs/${validRun.id}`),env);assert.equal(download.status,200);assert.equal((await download.json()).id,validRun.id);
+  sqlite.close();
+});
+test('leaderboard filters exact build cohort and server recomputes score',async()=>{
+  const {env,sqlite}=environment(),handler=createHandler(manifest,challenge),run=structuredClone(validRun);run.score=1e9;
+  assert.equal((await handler(request(run),env)).status,201);
+  const row=sqlite.prepare('SELECT score FROM runs').get();assert.ok(Math.abs(row.score-fixture.expected.score)<1e-14);
+  const other=createHandler({...manifest,buildId:'c'.repeat(64)},challenge);
+  assert.equal((await (await other(new Request('https://benchmark.example/api/leaderboard'),env)).json()).runs.length,0);sqlite.close();
+});
+test('duplicate run IDs cannot overwrite accepted raw records',async()=>{
+  const {env,sqlite,objects}=environment(),handler=createHandler(manifest,challenge);
+  assert.equal((await handler(request(),env)).status,201);const original=[...objects.entries()];
+  const run=structuredClone(validRun);run.hardware.gpu='changed';assert.equal((await handler(request(run),env)).status,409);assert.deepEqual([...objects.entries()],original);sqlite.close();
+});
+test('database failure rolls back all summaries and removes only the new raw object',async()=>{
+  const {env,sqlite,objects}=environment(),handler=createHandler(manifest,challenge);objects.set('existing','keep');
+  sqlite.exec("CREATE TRIGGER fail_case BEFORE INSERT ON case_results BEGIN SELECT RAISE(ABORT, 'forced failure'); END;");
+  assert.equal((await handler(request(),env)).status,503);assert.deepEqual([...objects.entries()],[['existing','keep']]);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM runs').get().n,0);sqlite.close();
+});
+test('server fails closed without deployment bindings or submission opt-in',async()=>{
+  const handler=createHandler(manifest,challenge);
+  for(const key of ['DB','RAW_RESULTS','SUBMIT_LIMITER','TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY','SUBMISSIONS_ENABLED']){
+    const {env,sqlite}=environment();delete env[key];assert.equal((await handler(request(),env)).status,503);
+    const config=await (await handler(new Request('https://benchmark.example/api/config'),env)).json();assert.equal(config.submissionsEnabled,false);assert.equal(config.turnstileSiteKey,null);sqlite.close();
+  }
+});
+test('challenge is checked server-side for success, hostname and action',async()=>{
+  for(const answer of [{success:false},{success:true,hostname:'elsewhere',action:'benchmark-submit'},{success:true,hostname:'benchmark.example',action:'other'}]){
+    const {env,sqlite,objects}=environment(),handler=createHandler(manifest,async()=>Response.json(answer));assert.equal((await handler(request(),env)).status,403);assert.equal(objects.size,0);sqlite.close();
+  }
+});
+test('reject cross-origin, oversized, invalid, missing and rate-limited requests',async()=>{
+  const {env,sqlite,objects}=environment(),handler=createHandler(manifest,challenge);
+  assert.equal((await handler(request(validRun,{headers:{Origin:'https://other.example'}}),env)).status,403);
+  assert.equal((await handler(request(validRun,{body:'x'.repeat(MAX_BODY_BYTES+1)}),env)).status,413);
+  assert.equal((await handler(request(validRun,{headers:{'Content-Length':String(MAX_BODY_BYTES+1)}}),env)).status,413);
+  assert.equal((await handler(request(validRun,{body:'{'}),env)).status,400);
+  assert.equal((await handler(request(validRun,{headers:{'Content-Type':'text/plain'}}),env)).status,415);
+  const run=structuredClone(validRun);run.visibilityInterrupted=true;assert.equal((await handler(request(run),env)).status,400);
+  env.SUBMIT_LIMITER.limit=async()=>({success:false});assert.equal((await handler(request(),env)).status,429);assert.equal(objects.size,0);sqlite.close();
+});
+test('GPU labels are bound SQL parameters, not SQL source',async()=>{
+  const {env,sqlite}=environment(),handler=createHandler(manifest,challenge),run=structuredClone(validRun);run.hardware.gpu="GPU'); DROP TABLE runs;--";
+  assert.equal((await handler(request(run),env)).status,201);assert.equal(sqlite.prepare('SELECT gpu FROM runs').get().gpu,run.hardware.gpu);sqlite.close();
+});
+test('API errors do not disclose database or credential details',async()=>{
+  const {env,sqlite}=environment();env.DB.prepare=()=>{throw Error('private-test-key internal SQL failure');};
+  const response=await createHandler(manifest,challenge)(new Request('https://benchmark.example/api/leaderboard'),env);assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/private-test-key|SQL/);sqlite.close();
+});

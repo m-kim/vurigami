@@ -1,0 +1,415 @@
+{
+  "description": "Language-neutral result-contract fixtures. Valid case uses 7 x 80ms GPU windows, 1000 repetitions each; p50=80us, CV=0. GPU timestamps exceed 2^53 and must remain decimal strings. Apply each mutation independently; submission must be rejected.",
+  "manifest": {
+    "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "suiteSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "suite": {
+      "schemaVersion": 1,
+      "id": "fixture-suite-v1",
+      "precision": "fp16-fp32",
+      "kernelFamily": "matrix16-f16-f32-subgroup32-v1",
+      "description": "Aligned column-major TN/NT GEMMs; synthetic FP16 inputs, FP32 accumulation and output. Model-derived projections and one synthetic long-K control; no model weights or inference.",
+      "protocol": {
+        "samples": 7,
+        "target_us": 71429,
+        "minimum_total_us": 500000,
+        "max_repetitions": 16384,
+        "memory_limit": 268435456,
+        "workspace_limit": 33554432
+      },
+      "shapes": [
+        {
+          "m": 192,
+          "n": 32,
+          "k": 576,
+          "label": "SmolLM2-135M / MobileLLM-125M projection",
+          "source": "workloads/cross-model/membership.csv"
+        }
+      ],
+      "orientations": [
+        "TN",
+        "NT"
+      ]
+    }
+  },
+  "validRun": {
+    "schemaVersion": 1,
+    "id": "12345678-1234-4123-8123-123456789abc",
+    "createdAt": "2026-12-27T12:00:00.000Z",
+    "status": "complete",
+    "benchmark": {
+      "suiteId": "fixture-suite-v1",
+      "suiteSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "buildId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kernelFamily": "matrix16-f16-f32-subgroup32-v1",
+      "precision": "fp16-fp32"
+    },
+    "hardware": {
+      "gpu": "Example GPU",
+      "browser": "Chromium 159",
+      "os": "Linux",
+      "driver": "",
+      "deviceType": "Laptop",
+      "powerSource": "Plugged in"
+    },
+    "visibilityInterrupted": false,
+    "cases": [
+      {
+        "id": "TN_m192n32k576",
+        "problem": {
+          "m": 192,
+          "n": 32,
+          "k": 576,
+          "orientation": "TN"
+        },
+        "response": {
+          "status": "ok",
+          "result": {
+            "status": "measured",
+            "kernel": "tn_m16n32k64_w1x1",
+            "extrapolated_profile": true,
+            "repetitions": 1000,
+            "samples_us": [
+              80,
+              80,
+              80,
+              80,
+              80,
+              80,
+              80
+            ],
+            "window_ns": [
+              80000000,
+              80000000,
+              80000000,
+              80000000,
+              80000000,
+              80000000,
+              80000000
+            ],
+            "measured_gpu_ns": 560000000,
+            "timestamp_ticks_ns": [
+              [
+                "1798297728577600512",
+                "1798297728577601512",
+                "1798297728657599512",
+                "1798297728657600512"
+              ],
+              [
+                "1798297728677600512",
+                "1798297728677601512",
+                "1798297728757599512",
+                "1798297728757600512"
+              ],
+              [
+                "1798297728777600512",
+                "1798297728777601512",
+                "1798297728857599512",
+                "1798297728857600512"
+              ],
+              [
+                "1798297728877600512",
+                "1798297728877601512",
+                "1798297728957599512",
+                "1798297728957600512"
+              ],
+              [
+                "1798297728977600512",
+                "1798297728977601512",
+                "1798297729057599512",
+                "1798297729057600512"
+              ],
+              [
+                "1798297729077600512",
+                "1798297729077601512",
+                "1798297729157599512",
+                "1798297729157600512"
+              ],
+              [
+                "1798297729177600512",
+                "1798297729177601512",
+                "1798297729257599512",
+                "1798297729257600512"
+              ]
+            ],
+            "correctness_before": {
+              "guards_ok": true,
+              "checked_elements": 2048,
+              "max_scaled_error": 0,
+              "max_absolute_error": 0
+            },
+            "correctness_after": {
+              "guards_ok": true,
+              "checked_elements": 2048,
+              "max_scaled_error": 0,
+              "max_absolute_error": 0
+            }
+          }
+        }
+      },
+      {
+        "id": "NT_m192n32k576",
+        "problem": {
+          "m": 192,
+          "n": 32,
+          "k": 576,
+          "orientation": "NT"
+        },
+        "response": {
+          "status": "ok",
+          "result": {
+            "status": "measured",
+            "kernel": "nt_m16n32k64_w1x1",
+            "extrapolated_profile": true,
+            "repetitions": 1000,
+            "samples_us": [
+              80,
+              80,
+              80,
+              80,
+              80,
+              80,
+              80
+            ],
+            "window_ns": [
+              80000000,
+              80000000,
+              80000000,
+              80000000,
+              80000000,
+              80000000,
+              80000000
+            ],
+            "measured_gpu_ns": 560000000,
+            "timestamp_ticks_ns": [
+              [
+                "1798297728577600512",
+                "1798297728577601512",
+                "1798297728657599512",
+                "1798297728657600512"
+              ],
+              [
+                "1798297728677600512",
+                "1798297728677601512",
+                "1798297728757599512",
+                "1798297728757600512"
+              ],
+              [
+                "1798297728777600512",
+                "1798297728777601512",
+                "1798297728857599512",
+                "1798297728857600512"
+              ],
+              [
+                "1798297728877600512",
+                "1798297728877601512",
+                "1798297728957599512",
+                "1798297728957600512"
+              ],
+              [
+                "1798297728977600512",
+                "1798297728977601512",
+                "1798297729057599512",
+                "1798297729057600512"
+              ],
+              [
+                "1798297729077600512",
+                "1798297729077601512",
+                "1798297729157599512",
+                "1798297729157600512"
+              ],
+              [
+                "1798297729177600512",
+                "1798297729177601512",
+                "1798297729257599512",
+                "1798297729257600512"
+              ]
+            ],
+            "correctness_before": {
+              "guards_ok": true,
+              "checked_elements": 2048,
+              "max_scaled_error": 0,
+              "max_absolute_error": 0
+            },
+            "correctness_after": {
+              "guards_ok": true,
+              "checked_elements": 2048,
+              "max_scaled_error": 0,
+              "max_absolute_error": 0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expected": {
+    "eligible": true,
+    "measured": 2,
+    "median_us": 80,
+    "score": 0.0884736,
+    "profile": "extrapolated"
+  },
+  "reject": [
+    {
+      "name": "build mismatch",
+      "path": [
+        "benchmark",
+        "buildId"
+      ],
+      "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "name": "suite mismatch",
+      "path": [
+        "benchmark",
+        "suiteId"
+      ],
+      "value": "other"
+    },
+    {
+      "name": "precision mismatch",
+      "path": [
+        "benchmark",
+        "precision"
+      ],
+      "value": "fp32"
+    },
+    {
+      "name": "family mismatch",
+      "path": [
+        "benchmark",
+        "kernelFamily"
+      ],
+      "value": "other"
+    },
+    {
+      "name": "hidden tab",
+      "path": [
+        "visibilityInterrupted"
+      ],
+      "value": true
+    },
+    {
+      "name": "stopped",
+      "path": [
+        "status"
+      ],
+      "value": "stopped"
+    },
+    {
+      "name": "wrong geometry",
+      "path": [
+        "cases",
+        0,
+        "problem",
+        "m"
+      ],
+      "value": 256
+    },
+    {
+      "name": "incorrect samples",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "samples_us",
+        0
+      ],
+      "value": 81
+    },
+    {
+      "name": "short duration",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "measured_gpu_ns"
+      ],
+      "value": 1
+    },
+    {
+      "name": "guard corruption",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "correctness_after",
+        "guards_ok"
+      ],
+      "value": false
+    },
+    {
+      "name": "missing checks",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "correctness_before",
+        "checked_elements"
+      ],
+      "value": 0
+    },
+    {
+      "name": "bad timestamp",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "timestamp_ticks_ns",
+        0,
+        3
+      ],
+      "value": "1798297728577600512"
+    },
+    {
+      "name": "zero repetitions",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "repetitions"
+      ],
+      "value": 0
+    },
+    {
+      "name": "too many repetitions",
+      "path": [
+        "cases",
+        0,
+        "response",
+        "result",
+        "repetitions"
+      ],
+      "value": 16385
+    },
+    {
+      "name": "bad ID",
+      "path": [
+        "id"
+      ],
+      "value": "../object"
+    },
+    {
+      "name": "empty GPU",
+      "path": [
+        "hardware",
+        "gpu"
+      ],
+      "value": ""
+    },
+    {
+      "name": "control character",
+      "path": [
+        "hardware",
+        "gpu"
+      ],
+      "value": "bad\nlabel"
+    }
+  ]
+}

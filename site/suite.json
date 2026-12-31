@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vurigami-gemm-v1",
+  "precision": "fp16-fp32",
+  "kernelFamily": "matrix16-f16-f32-subgroup32-v1",
+  "description": "Aligned column-major TN/NT GEMMs; synthetic FP16 inputs, FP32 accumulation and output. Model-derived projections and one synthetic long-K control; no model weights or inference.",
+  "protocol": {
+    "samples": 7,
+    "target_us": 71429,
+    "minimum_total_us": 500000,
+    "max_repetitions": 16384,
+    "memory_limit": 268435456,
+    "workspace_limit": 33554432
+  },
+  "shapes": [
+    {"m": 192, "n": 32, "k": 576, "label": "SmolLM2-135M / MobileLLM-125M projection", "sources": ["workloads/canonical/problems.csv", "workloads/model-suite/membership_audited.csv"]},
+    {"m": 256, "n": 64, "k": 1536, "label": "Qwen2.5-1.5B projection", "source": "workloads/model-suite/membership_audited.csv"},
+    {"m": 32, "n": 32, "k": 8192, "label": "Synthetic long-K control", "source": "synthetic"},
+    {"m": 2048, "n": 128, "k": 2048, "label": "SmolLM2-1.7B / TinyLlama-1.1B projection", "source": "workloads/model-suite/membership_audited.csv"},
+    {"m": 8192, "n": 128, "k": 2048, "label": "SmolLM2-1.7B FFN projection", "source": "workloads/model-suite/membership_audited.csv"}
+  ],
+  "orientations": ["TN", "NT"]
+}
