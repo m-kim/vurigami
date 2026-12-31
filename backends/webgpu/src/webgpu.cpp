@@ -1,6 +1,7 @@
 #include <origami/webgpu.hpp>
 #include "backend.hpp"
 #include "shaders.hpp"
+#include "shader_source.hpp"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -61,6 +62,7 @@ struct Context {
         std::string id=kernel?kernel->id:"reduce",source;
         if(kernel){
             source="enable f16;enable chromium_experimental_subgroup_matrix;\nconst TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+"u;const TK:u32="+std::to_string(kernel->depth_u)+"u;const WM:u32="+std::to_string(kernel->wn)+"u;const WN:u32="+std::to_string(kernel->wm)+"u;const THREADS:u32="+std::to_string(kernel->threads)+"u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+gemm_wgsl;
+            source=specialize_gemm(std::move(source),kernel->tn,kernel->tm,kernel->depth_u,kernel->wn,kernel->wm,!tn);
         }else source=reduce_wgsl;
         WGPUShaderSourceWGSL wgsl=WGPU_SHADER_SOURCE_WGSL_INIT;wgsl.code=text(source);
         WGPUShaderModuleDescriptor mi=WGPU_SHADER_MODULE_DESCRIPTOR_INIT;mi.nextInChain=&wgsl.chain;mi.label=text(id);

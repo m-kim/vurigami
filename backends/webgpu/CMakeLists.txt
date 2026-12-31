@@ -3,7 +3,7 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reduce.wgsl" REDUCE_WGSL)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS shaders/gemm.wgsl shaders/reduce.wgsl)
 configure_file(src/shaders.hpp.in generated/shaders.hpp @ONLY)
 
-add_library(origami_webgpu STATIC src/webgpu.cpp)
+add_library(origami_webgpu STATIC src/webgpu.cpp src/shader_source.hpp)
 add_library(Origami::WebGPU ALIAS origami_webgpu)
 target_sources(origami_webgpu PUBLIC FILE_SET public_headers TYPE HEADERS
     BASE_DIRS include FILES include/origami/webgpu.hpp)

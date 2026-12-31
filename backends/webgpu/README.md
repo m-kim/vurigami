@@ -58,8 +58,11 @@ asynchronously; the application must handle its WebGPU callbacks/error scopes.
 `prepare()` is synchronous host API construction, not a device-completion fence.
 The example captures uncaught WebGPU errors and numerical tests fail on them.
 
-The WGSL port preserves tiles, DepthU and Stream-K work partitioning. Its current
-scalar WGSL staging does not reproduce the Vulkan shader's vector-prefetch
-optimization. Performance and profile calibration require separate measurement.
+The WGSL implementation preserves tiles, DepthU and Stream-K work partitioning.
+Packed 16-byte vectors stage FP16 operands, with the next DepthU chunk prefetched
+before computing the current one. Generated fixed matrix operations use named
+accumulators and reuse operand fragments. Explicit subgroup-row bounds help Tint
+retain constant matrix-load strides while keeping robustness enabled.
+Performance and profile calibration require separate measurement.
 See [validation](../../docs/webgpu-validation.md), [portable tests](../../tests/webgpu/README.md) and
 [the C++ browser adapter](../../tests/webgpu/adapters/gpu.cpp).
