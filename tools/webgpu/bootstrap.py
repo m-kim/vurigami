@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--native',action='store_true',help='Also fetch the Linux x86_64 native Dawn SDK');parser.add_argument('--native-only',action='store_true',help='Fetch only native Dawn, without Emscripten');args=parser.parse_args()
-    lock=json.loads((ROOT/'tools/webgpu/dependencies.json').read_text());deps=ROOT/'.deps/webgpu';deps.mkdir(exist_ok=True)
+    lock=json.loads((ROOT/'tools/webgpu/dependencies.json').read_text());deps=ROOT/'.deps/webgpu';deps.mkdir(parents=True,exist_ok=True)
     if not args.native_only:
         sdk=deps/'emsdk'
         if not sdk.exists():

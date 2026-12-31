@@ -23,3 +23,6 @@ add_test(NAME webgpu_conformance COMMAND "${Python3_EXECUTABLE}"
 add_test(NAME webgpu_protocol_and_oracles COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/conformance/test_protocol.py" "${adapter}")
 set_tests_properties(webgpu_conformance webgpu_protocol_and_oracles PROPERTIES LABELS "cpu;webgpu" TIMEOUT 180)
+add_test(NAME webgpu_bootstrap COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_bootstrap.py")
+set_tests_properties(webgpu_bootstrap PROPERTIES LABELS "cpu;webgpu" TIMEOUT 30)

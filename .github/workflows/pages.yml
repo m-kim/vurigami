@@ -29,7 +29,9 @@ jobs:
           path: .deps/webgpu
           key: pages-wasm-${{ runner.os }}-${{ hashFiles('tools/webgpu/dependencies.json') }}
       - name: Install pinned C++ WebAssembly dependencies
-        run: python3 tools/webgpu/bootstrap.py
+        run: |
+          python3 tests/webgpu/test_bootstrap.py
+          python3 tools/webgpu/bootstrap.py
       - name: Build and validate the actual benchmark website
         shell: bash
         run: |
