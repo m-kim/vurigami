@@ -81,6 +81,29 @@ suite/build/precision/kernel family are ranked. Profile labels describe the
 library's calibration status, not a hardware certification. In the current
 library NT selections already carry the extrapolated flag, including on SM75.
 
+## GitHub Pages deployment
+
+The public benchmark frontend can run on GitHub Pages at the repository's Pages
+URL. The [Pages workflow](../.github/workflows/pages.yml) compiles the C++ runner
+to Wasm, runs CPU/contract checks, and publishes **only `site/dist`**. It runs on
+pushes to `master` or `main`, or manually through GitHub Actions.
+
+In the repository, select **Settings → Pages → Build and deployment → Source →
+GitHub Actions**. Commit/push the workflow and site changes, then check the
+"Deploy Vurigami benchmark to GitHub Pages" workflow. The deploy job reports the
+published URL. The default "Deploy from a branch" setting renders the repository
+README; changing the output path in documentation does not change that setting.
+
+The workflow uses the normal GitHub Actions token and Pages permissions; no
+Cloudflare credentials are required for this frontend deployment. Published
+files include the generated manifest, real Wasm/glue, notices and `.nojekyll`.
+Assets use relative paths, supporting project URLs such as `/vurigami/`.
+
+GitHub Pages supports local GPU runs and JSON downloads. It does not execute the
+Cloudflare Worker API, so public submission/leaderboard features remain disabled
+without a separately configured API. For the combined frontend and API on one
+origin, use the Cloudflare deployment below.
+
 ## Cloudflare deployment
 
 The GitHub repository contains the source, suite, tests and reproducible build

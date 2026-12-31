@@ -110,7 +110,7 @@ $('extrapolate').onchange=controls;$('consent').onchange=controls;
 $('download').onclick=()=>{save();const blob=new Blob([JSON.stringify(run,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`vurigami-${run.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 async function leaderboard(){
   $('leaderboard-rows').replaceChildren();
-  if(!config.leaderboardEnabled){$('leaderboard-status').textContent='Community results are not connected on this preview.';return;}
+  if(!config.leaderboardEnabled){$('leaderboard-status').textContent='Community results are not connected.';return;}
   $('leaderboard-status').textContent='Loading community results…';
   try{
     const response=await fetch('/api/leaderboard');if(!response.ok)throw Error('Could not load community results');const data=await response.json();

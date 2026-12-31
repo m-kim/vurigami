@@ -17,7 +17,7 @@ def build(build_dir,output):
     assets={name:build_dir/'tools/webgpu'/name for name in ['origami_webgpu_bench.js','origami_webgpu_bench.wasm']}
     for p in assets.values():
         if not p.is_file():raise FileNotFoundError(f'{p}: build origami_webgpu_bench with the wasm preset first')
-    licenses=[ROOT/'LICENSE',ROOT/'backends/webgpu/LICENSE.NVIDIA',ROOT/'backends/webgpu/DAWN_LICENSE',SITE/'licenses/EMSCRIPTEN.txt']
+    licenses=[ROOT/'LICENSE',ROOT/'backends/webgpu/LICENSE.NVIDIA',SITE/'licenses/DAWN.txt',SITE/'licenses/EMSCRIPTEN.txt']
     source_paths=[ROOT/'CMakeLists.txt',ROOT/'CMakePresets.json',SITE/'build.py',SITE/'suite.json',SITE/'worker.mjs',SITE/'package.json',SITE/'package-lock.json',*licenses]
     source_paths.extend((SITE/'migrations').glob('*.sql'))
     for folder in ['core','backends/webgpu','tools/webgpu','tests/support','cmake','site/public']:
@@ -34,6 +34,7 @@ def build(build_dir,output):
               'correctness':'2048 sampled CPU oracle comparisons plus all buffer guards before and after timing; separate full-output conformance suite'}
     if output.exists():shutil.rmtree(output)
     shutil.copytree(SITE/'public',output)
+    (output/'.nojekyll').touch()
     runtime=output/'runtime';runtime.mkdir()
     for name,p in assets.items():shutil.copy2(p,runtime/name)
     (output/'NOTICE.txt').write_text('\n\n'.join(str(p.relative_to(ROOT))+'\n\n'+p.read_text() for p in licenses)+'\n')
