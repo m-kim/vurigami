@@ -1,3 +1,7 @@
+add_test(NAME vurigami_coverage_reporter COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_coverage.py")
+set_tests_properties(vurigami_coverage_reporter PROPERTIES LABELS cpu TIMEOUT 30)
+
 if(NOT EMSCRIPTEN)
     add_executable(vurigami_core_adapter core/adapter.cpp)
     target_include_directories(vurigami_core_adapter PRIVATE support)

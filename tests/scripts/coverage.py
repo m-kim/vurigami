@@ -9,6 +9,19 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
 SOURCES=[ROOT/'core/src',ROOT/'backends/vulkan/src',ROOT/'backends/webgpu/src']
+def expected_source_files(cache):
+    # Presets write TRUE/FALSE; command-line options commonly use ON/OFF.
+    options={}
+    for line in cache.splitlines():
+        if line.startswith(('#','//')) or ':' not in line or '=' not in line:continue
+        key,value=line.split('=',1);options[key.split(':',1)[0]]=value.strip().upper()
+    expected={'core/src/tn/model.cpp','core/src/nt/model.cpp'}
+    for backend in ['VULKAN','WEBGPU']:
+        value=options.get('VURIGAMI_BUILD_'+backend,'')
+        enabled=value not in {'','0','OFF','NO','FALSE','N','IGNORE','NOTFOUND'} and not value.endswith('-NOTFOUND')
+        if enabled:expected.add('backends/'+backend.lower()+'/src/'+backend.lower()+'.cpp')
+    return expected
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--minimum-lines',type=float,default=95)
     args=p.parse_args();build=args.build.resolve();files=[]
@@ -26,8 +39,10 @@ def main():
                                   branches=len(branches),covered_branches=sum(x['count']>0 for x in branches),
                                   uncovered_lines=[x['line_number'] for x in lines if not x['count']]))
     cache=(build/'CMakeCache.txt').read_text()
-    expected=2+sum(f'VURIGAMI_BUILD_{backend}:BOOL=ON' in cache for backend in ['VULKAN','WEBGPU'])
-    assert len(files)==expected,(expected,files)
+    expected=expected_source_files(cache);found=[entry['file'] for entry in files]
+    assert set(found)==expected and len(found)==len(expected),dict(
+        missing=sorted(expected-set(found)),unexpected=sorted(set(found)-expected),
+        duplicates=sorted(path for path in set(found) if found.count(path)>1))
     lines=sum(x['lines'] for x in files);covered=sum(x['covered_lines'] for x in files)
     branches=sum(x['branches'] for x in files);taken=sum(x['covered_branches'] for x in files)
     result=dict(status='PASS' if covered/lines*100>=args.minimum_lines else 'FAIL',line_percent=100*covered/lines,
