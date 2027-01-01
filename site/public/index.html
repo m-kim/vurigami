@@ -23,11 +23,41 @@
   <section id="results" aria-labelledby="results-title"><div class="section-heading"><div><p class="eyebrow">TIMINGS, WITH THEIR CONTEXT</p><h2 id="results-title">Your results.</h2></div><button id="download" class="secondary" disabled>Download result JSON</button></div><p id="result-note" class="muted">Latency and throughput appear as each case finishes. No percentage of hardware peak is claimed.</p><div class="table-wrap"><table><caption class="sr-only">Per-case timing, throughput and correctness</caption><thead><tr><th scope="col">Workload</th><th scope="col">M × N × K</th><th scope="col">Layout</th><th scope="col">Median</th><th scope="col">TFLOP/s</th><th scope="col">Spread (CV)</th><th scope="col">Checks</th></tr></thead><tbody id="case-rows"></tbody></table></div>
     <details id="submission"><summary>Share a benchmark result</summary><p>Public results are self-reported. Anyone can download the submitted JSON. Host-timed submissions appear below ranked GPU results and remain unranked. Submission includes the run JSON, adapter capabilities, browser details and the hardware labels below. No account is required. Your IP address is not stored in the benchmark database.</p><form id="submit-form"><div class="fields"><label>GPU model<input id="gpu" maxlength="120" required placeholder="Adapter description or your GPU model"></label><label>Browser and version<input id="browser" maxlength="120" required placeholder="Chromium 159"></label><label>Operating system<input id="os" maxlength="80" placeholder="Linux / Windows / macOS"></label><label>GPU driver (optional)<input id="driver" maxlength="120"></label><label>Device type<select id="device-type"><option value="unspecified">Not specified</option><option>Desktop</option><option>Laptop</option><option>Tablet</option><option>Phone</option><option>Other</option></select></label><label>Power source<select id="power"><option value="unspecified">Not specified</option><option>Plugged in</option><option>Battery</option></select></label></div><label class="check"><input id="consent" type="checkbox" required><span>Publish this result and its hardware details anonymously.</span></label><div id="challenge"></div><button id="submit" disabled>Submit result</button><p id="submit-status" role="status">Public submissions are not connected. You can download your results.</p></form></details>
   </section>
-  <section id="leaderboard" aria-labelledby="leaderboard-title"><div class="section-heading"><div><p class="eyebrow">COMMUNITY MEASUREMENTS</p><h2 id="leaderboard-title">Same suite. Different machines.</h2></div><button id="refresh" class="secondary">Refresh results</button></div><p>GPU timestamp results are ranked by geometric mean TFLOP/s. Host timings include browser overhead and appear below GPU results, newest first. Each submatrix type has its own GPU ranking across all builds of this suite version.</p>
-    <div class="fields">
-      <label>Submatrix type<select id="family-filter"><option value="all">All</option><option value="portable">Portable WGSL · 4×4×16</option><option value="matrix8">Subgroup matrix · 8×8×8</option><option value="matrix">Subgroup matrix · 16×16×16</option></select></label>
+  <section id="leaderboard" aria-labelledby="leaderboard-title"><div class="section-heading"><div><p class="eyebrow">COMMUNITY MEASUREMENTS</p><h2 id="leaderboard-title">Same suite. Different machines.</h2></div><button id="refresh" class="secondary">Refresh results</button></div>
+    <p>GPU results are ranked by geometric mean TFLOP/s within each submatrix type. Host timings include browser overhead and are unranked.</p>
+    <div class="board-tools">
+      <p id="leaderboard-status" role="status">Loading results…</p>
+      <button id="reset-board" class="secondary" disabled>Reset view</button>
     </div>
-    <p id="leaderboard-status" role="status">Loading results…</p><div class="table-wrap"><table><caption class="sr-only">Self-reported benchmark runs</caption><thead><tr><th scope="col">GPU</th><th scope="col">Browser / OS</th><th scope="col">Submatrix type</th><th scope="col">Timing</th><th scope="col">Geomean TFLOP/s</th><th scope="col">Profile</th><th scope="col">Build</th><th scope="col">Received</th><th scope="col">Run</th></tr></thead><tbody id="leaderboard-rows"></tbody></table></div></section>
+    <div class="table-wrap" id="board-scroll" tabindex="0" role="region" aria-labelledby="leaderboard-title">
+      <table>
+        <caption class="sr-only">Self-reported benchmark runs. Select a column heading to sort, then select it again to reverse the order.</caption>
+        <thead><tr>
+          <th scope="col"><button data-sort="gpu">GPU</button></th>
+          <th scope="col"><button data-sort="score">TFLOP/s</button></th>
+          <th scope="col"><button data-sort="timing">Timing</button>
+            <select id="timing-filter" aria-label="Filter by timing">
+              <option value="all">All</option><option value="host">Host</option><option value="gpu">GPU</option>
+            </select>
+          </th>
+          <th scope="col"><button data-sort="submatrix_type">Submatrix</button>
+            <select id="submatrix-filter" aria-label="Filter by submatrix">
+              <option value="all">All</option><option value="4x4x16">4×4×16</option>
+              <option value="8x8x8">8×8×8</option><option value="16x16x16">16×16×16</option>
+            </select>
+          </th>
+          <th scope="col"><button data-sort="build_id">Build</button>
+            <select id="build-filter" aria-label="Filter by build"><option value="all">All</option></select>
+          </th>
+          <th scope="col"><button data-sort="browser">Browser / OS</button></th>
+          <th scope="col"><button data-sort="profile">Profile</button></th>
+          <th scope="col"><button data-sort="received_at">Received</button></th>
+          <th scope="col">Run</th>
+        </tr></thead>
+        <tbody id="leaderboard-rows"></tbody>
+      </table>
+    </div>
+  </section>
   <section id="method" class="method" aria-labelledby="method-title"><div><p class="eyebrow">RAISING THE FLOOR</p><h2 id="method-title">Small library.<br>Inspectable measurements.</h2><p>Vurigami uses a compact kernel catalogue and Stream-K scheduling. It selects either a portable tiled WGSL kernel or 8×8×8 or 16×16×16 subgroup matrix operations.</p></div><div><h3>One fixed suite</h3><p>Five matrix shapes in TN and NT: small model projections, an FFN projection and a synthetic long-K control. Inputs are generated on the GPU. No model weights are loaded.</p><h3>Time completed GPU work</h3><p>Seven or more measured batches accumulate at least 0.5 seconds per case. Compilation, allocation, warm-up and correctness readback are excluded. Marker overhead is retained and amortized. Where GPU timestamps are unavailable, local timings include CPU submission and completion overhead.</p><h3>Keep the evidence</h3><p>The JSON includes raw timestamps, selected kernels, buffer budgets, correctness checks, suite and build hashes, and available adapter details. Output checking samples 2,048 positions before and after timing; the library has a separate full-output conformance suite.</p><h3>Show the limits</h3><p>The portable path needs no optional shader features. Rankings require GPU timestamps and are separated by kernel family. Unsupported devices can download a capability report. Skipped cases, interrupted tabs and failed checks are not ranked.</p></div></section>
 </main><footer class="shell"><span class="brand">vurigami</span><p id="build-label">Loading build provenance…</p><a href="manifest.json">Workload &amp; build manifest</a><a href="NOTICE.txt">Licenses</a></footer>
 </body></html>

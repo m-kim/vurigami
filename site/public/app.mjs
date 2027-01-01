@@ -145,38 +145,84 @@ $('stop').onclick=()=>{stop=true;status('Stopping after the current case complet
 document.addEventListener('visibilitychange',()=>{if(running&&document.hidden)hidden=true;});
 $('extrapolate').onchange=controls;$('consent').onchange=controls;
 $('download').onclick=()=>{save();const blob=new Blob([JSON.stringify(run,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`vurigami-${run.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+const boardFilters={timing:$('timing-filter'),submatrix_type:$('submatrix-filter'),build_id:$('build-filter')};
+const sortButtons=document.querySelectorAll('#board-scroll [data-sort]');
+const textOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+const browserLabel=r=>[r.browser,r.os].filter(Boolean).join(' / ');
+let boardRuns=null,sortKey=null,sortDirection=1;
+
+function renderBoard(){
+  const filters=Object.entries(boardFilters).filter(([,select])=>select.value!=='all');
+  $('reset-board').disabled=!filters.length && !sortKey;
+  for(const button of sortButtons){
+    if(button.dataset.sort===sortKey)button.parentElement.setAttribute('aria-sort',sortDirection===1?'ascending':'descending');
+    else button.parentElement.removeAttribute('aria-sort');
+  }
+  if(!boardRuns)return;
+  // Preserve the server's per-family ranking and host order until a heading is selected.
+  const visible=boardRuns.filter(r=>filters.every(([key,select])=>r[key]===select.value));
+  if(sortKey)visible.sort((a,b)=>{
+    let order;
+    if(sortKey==='score')order=Number(a.score)-Number(b.score);
+    else if(sortKey==='received_at')order=Date.parse(a.received_at)-Date.parse(b.received_at);
+    else if(sortKey==='browser')order=textOrder.compare(browserLabel(a),browserLabel(b));
+    else order=textOrder.compare(a[sortKey],b[sortKey]);
+    return sortDirection*order;
+  });
+  const rows=visible.map(r=>{
+    const row=document.createElement('tr');
+    cell(row,r.gpu);
+    cell(row,Number(r.score).toFixed(3),'number');
+    cell(row,r.timing==='host'?'Host':'GPU');
+    cell(row,r.submatrix_type.replaceAll('x','×'),'number').title=submatrixLabel(r.submatrix_type);
+    cell(row,r.build_id.slice(0,12),'number').title=r.build_id;
+    cell(row,browserLabel(r));cell(row,r.profile);
+    cell(row,new Date(r.received_at).toLocaleDateString());cell(row,'').append(recordLink(r.id));
+    return row;
+  });
+  $('leaderboard-rows').replaceChildren(...rows);
+  $('board-scroll').scrollTop=0;
+  const gpu=visible.filter(r=>r.timing==='gpu').length;
+  $('leaderboard-status').textContent=rows.length
+    ? `Showing ${rows.length} of ${boardRuns.length} · ${gpu} GPU · ${rows.length-gpu} host`
+    : boardRuns.length?'No matching results. Change a filter or reset the view.':'No results for this suite yet.';
+}
+for(const select of Object.values(boardFilters))select.onchange=renderBoard;
+for(const button of sortButtons)button.onclick=()=>{
+  const key=button.dataset.sort;
+  sortDirection=sortKey===key?-sortDirection:['score','received_at'].includes(key)?-1:1;
+  sortKey=key;
+  renderBoard();
+};
+$('reset-board').onclick=()=>{
+  for(const select of Object.values(boardFilters))select.value='all';
+  sortKey=null;
+  $('board-scroll').scrollLeft=0;
+  renderBoard();
+};
 async function leaderboard(){
   const current=++refreshId;
-  $('leaderboard-rows').replaceChildren();
   if(!config.leaderboardEnabled){$('leaderboard-status').textContent='Community results are not connected.';return;}
   $('leaderboard-status').textContent='Loading community results…';
   try{
-    const families={all:'all',portable:manifest.suite.portableKernelFamily,matrix8:manifest.suite.matrix8KernelFamily,matrix:manifest.suite.kernelFamily};
-    const query=new URLSearchParams({family:families[$('family-filter').value],timing:'all'});
-    const response=await fetch(endpoint('leaderboard?'+query));
+    const response=await fetch(endpoint('leaderboard?family=all&timing=all'));
     if(!response.ok)throw Error('Could not load community results');
     const data=await response.json();
     if(current!==refreshId)return;
     if(data.suiteId!==manifest.suite.id)throw Error('The results API returned a different benchmark suite.');
-    const rows=data.runs.map(r=>{
-      const row=document.createElement('tr');
-      cell(row,r.gpu);cell(row,[r.browser,r.os].filter(Boolean).join(' / '));
-      cell(row,submatrixLabel(r.submatrix_type));
-      cell(row,r.timing==='host'?'Host · unranked':'GPU · ranked');
-      cell(row,Number(r.score).toFixed(3),'number');cell(row,r.profile);
-      cell(row,r.build_id.slice(0,12),'number').title=r.build_id;
-      cell(row,new Date(r.received_at).toLocaleDateString());cell(row,'').append(recordLink(r.id));
-      return row;
-    });
-    $('leaderboard-rows').replaceChildren(...rows);
-    const gpu=data.runs.filter(r=>r.timing==='gpu').length;
-    $('leaderboard-status').textContent=rows.length
-      ? `${gpu} ranked GPU · ${rows.length-gpu} unranked host`
-      : 'No results for this suite and submatrix selection yet.';
+    boardRuns=data.runs;
+    const builds=[...new Set(boardRuns.map(r=>r.build_id))].sort();
+    const selected=boardFilters.build_id.value;
+    boardFilters.build_id.replaceChildren(new Option('All','all'),...builds.map(id=>{
+      const option=new Option(id.slice(0,12),id);
+      option.title=id;
+      return option;
+    }));
+    if(builds.includes(selected))boardFilters.build_id.value=selected;
+    renderBoard();
   }catch(e){if(current===refreshId)$('leaderboard-status').textContent=String(e);}
 }
 $('refresh').onclick=leaderboard;
-$('family-filter').onchange=leaderboard;
 $('submission').addEventListener('toggle',async()=>{
   if(!$('submission').open||!config.submissionsEnabled||widget!==undefined)return;
   try{
