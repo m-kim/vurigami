@@ -13,8 +13,9 @@ and performance characteristics; Vulkan parity is a reference measurement.
 The original NVIDIA SM75 family (10de:1f15, RTX 2060 Mobile) has 23 configurations
 per orientation. Vulkan and WebGPU prefer 16×16×16 or 8×8×8 subgroup matrices
 and share a portable 4×4 tile selector for devices without matrix features.
-Both support aligned column-major TN/NT GEMMs with FP16 inputs and FP32
-accumulation and output. See [Vulkan selection and limits](backends/vulkan/README.md)
+Both support column-major NN, NT, TN and TT with FP16 or BF16 inputs and
+FP32 accumulation and output. All BF16, NN and TT cases use the portable path.
+See the [layout and storage contract](core/README.md#matrix-formats). See [Vulkan selection and limits](backends/vulkan/README.md)
 and [WebGPU selection and limits](backends/webgpu/README.md).
 
 The [browser benchmark site](site/README.md) runs a fixed ten-case GEMM suite
@@ -32,9 +33,9 @@ kernel requirements still apply; broader vendor/family support is incremental.
 | [tests](tests/README.md) | — | Shared mathematical oracles and backend conformance |
 | [site](site/README.md) | `vurigami_benchmark_site` | Browser benchmark, result contract and Cloudflare API |
 
-Both backends share Stream-K planning. Portable WGSL has its own cost model.
-The Vulkan API uses `vurigami::`; WebGPU uses `vurigami::webgpu::`, allowing both
-backends to link into one native application.
+Both backends share Stream-K planning and the portable cost model. The Vulkan
+API uses `vurigami::` and WebGPU uses `vurigami::webgpu::`. Both backends
+can link into one native application.
 
 ## Build
 

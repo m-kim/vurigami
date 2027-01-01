@@ -1,7 +1,8 @@
 #include "vulkan_app.hpp"
-#include "json.hpp"
+#include "gemm_problem.hpp"
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <memory>
 using test::Json;
 namespace {
@@ -41,7 +42,7 @@ struct Initializer {
     }
     void fill(GpuBuffer& buffer,const vurigami::Gemm& g,unsigned role){
         uint32_t groups=uint32_t((buffer.total/4+255)/256),gx=std::min(groups,app.properties.limits.maxComputeWorkGroupCount[0]);
-        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,g.orientation==vurigami::Orientation::TN?1u:0u,gx};
+        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,test::input_flags(g,role),gx};
         VkDescriptorBufferInfo info{buffer.value,0,buffer.total};VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=set;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;write.pBufferInfo=&info;vkUpdateDescriptorSets(app.device,1,&write,0,nullptr);
         app.run([&](auto command){
             dependency(command,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
@@ -56,7 +57,7 @@ struct Timer {
         uint32_t count=0;vkGetPhysicalDeviceQueueFamilyProperties(a.physical,&count,nullptr);std::vector<VkQueueFamilyProperties> families(count);vkGetPhysicalDeviceQueueFamilyProperties(a.physical,&count,families.data());
         auto family=std::find_if(families.begin(),families.end(),[](auto f){return f.queueFlags&VK_QUEUE_COMPUTE_BIT;});expect(family!=families.end()&&family->timestampValidBits==64,"benchmark requires 64-bit compute timestamps");
         // This matched protocol stores integer nanoseconds, as WebGPU does.
-        expect(a.properties.limits.timestampPeriod==1.0f,"benchmark requires 1 ns Vulkan timestampPeriod");
+        expect(a.properties.limits.timestampPeriod>0,"invalid timestamp period");
         VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};qi.queryType=VK_QUERY_TYPE_TIMESTAMP;qi.queryCount=4;check(vkCreateQueryPool(a.device,&qi,nullptr,&queries));
     }
     std::pair<uint64_t,double> measure(const vurigami::Invocation* invocation,unsigned repetitions){
@@ -70,7 +71,13 @@ struct Timer {
             }
             vkCmdWriteTimestamp(command,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,queries,2);vkCmdWriteTimestamp(command,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,queries,3);
         });
-        check(vkGetQueryPoolResults(app.device,queries,0,4,sizeof(last_ticks),last_ticks.data(),8,VK_QUERY_RESULT_64_BIT|VK_QUERY_RESULT_WAIT_BIT));expect(last_ticks[3]>=last_ticks[0],"nonmonotonic GPU timestamps");return {last_ticks[3]-last_ticks[0],us(Clock::now()-begin)};
+        check(vkGetQueryPoolResults(app.device,queries,0,4,sizeof(last_ticks),last_ticks.data(),8,VK_QUERY_RESULT_64_BIT|VK_QUERY_RESULT_WAIT_BIT));
+        // The protocol records nanoseconds. Device ticks on RADV can span
+        // several nanoseconds. Convert all endpoints before differencing.
+        if(app.properties.limits.timestampPeriod!=1.0f) {
+            for(auto& tick:last_ticks)tick=uint64_t(std::round(static_cast<long double>(tick)*app.properties.limits.timestampPeriod));
+        }
+        expect(last_ticks[3]>=last_ticks[0],"nonmonotonic GPU timestamps");return {last_ticks[3]-last_ticks[0],us(Clock::now()-begin)};
     }
     ~Timer(){vkDestroyQueryPool(app.device,queries,nullptr);}
 };
@@ -98,7 +105,7 @@ Json verify(App& app,const vurigami::Gemm& g,GpuBuffer& a,GpuBuffer& b,GpuBuffer
     return Json::Object{{"checked_elements",checked},{"guards_ok",true},{"max_absolute_error",maximum_abs},{"max_scaled_error",maximum_relative}};
 }
 Json benchmark(App& app,Initializer& init,vurigami::Context& context,Timer& timer,const Json& r){
-    auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";vurigami::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?vurigami::Orientation::TN:vurigami::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
+    auto g=test::gemm_problem<vurigami::Gemm>(r.at("problem"));
     auto begin=Clock::now();auto plan=context.prepare(g,{r.integer("workspace_limit",33554432),false});double prepare_us=us(Clock::now()-begin);auto info=plan.info();
     uint64_t required=info.a_bytes+info.b_bytes+info.c_bytes+std::max<uint64_t>(4,info.workspace_bytes)+2048;
     if(required>r.integer("memory_limit",uint64_t(3.5*1024*1024*1024)))return Json::Object{{"status","excluded"},{"reason","single-bank memory budget"},{"required_bytes",required}};

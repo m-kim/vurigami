@@ -7,6 +7,15 @@ struct Shape { M:u32,N:u32,K:u32,lda:u32,ldb:u32,ldc:u32,tm:u32,tn:u32,tk:u32,mo
 @group(0) @binding(3) var<storage,read_write> scratch:array<f32>;
 @group(0) @binding(4) var<uniform> p:Shape;
 
+// Internal A is public B, internal B is public A (C is transposed).
+const ORIENTATION = INPUT_FORMAT & 3u;
+const ROWS_FIRST = ORIENTATION == 1u || ORIENTATION == 3u;
+const COLS_FIRST = ORIENTATION == 1u || ORIENTATION == 2u;
+fn unpack_pair(bits:u32) -> vec2<f32> {
+    if ((INPUT_FORMAT & 4u) == 0u) { return unpack2x16float(bits); }
+    return bitcast<vec2<f32>>(vec2<u32>(bits << 16u, bits & 0xffff0000u));
+}
+
 const THREADS = TM*TN/16u;
 var<workgroup> sa:array<f32,TM*16u>;
 var<workgroup> sb:array<f32,TN*16u>;
@@ -32,21 +41,21 @@ fn main(@builtin(workgroup_id) group:vec3<u32>, @builtin(local_invocation_index)
             // Read contiguous pairs along the physical minor axis. Stage both
             // layouts with the output dimension contiguous for the inner loop.
             for (var i=lane*2u; i<TM*16u; i+=THREADS*2u) {
-                if (TRANSPOSE) {
-                    let v = unpack2x16float(a[((k+i/TM)*p.lda+bm+i%TM)/2u]);
+                if (ROWS_FIRST) {
+                    let v = unpack_pair(a[((k+i/TM)*p.lda+bm+i%TM)/2u]);
                     sa[i]=v.x; sa[i+1u]=v.y;
                 } else {
-                    let v = unpack2x16float(a[((bm+i/16u)*p.lda+k+i%16u)/2u]);
+                    let v = unpack_pair(a[((bm+i/16u)*p.lda+k+i%16u)/2u]);
                     let j = (i%16u)*TM+i/16u;
                     sa[j]=v.x; sa[j+TM]=v.y;
                 }
             }
             for (var i=lane*2u; i<TN*16u; i+=THREADS*2u) {
-                if (TRANSPOSE) {
-                    let v = unpack2x16float(b[((k+i/TN)*p.ldb+bn+i%TN)/2u]);
+                if (COLS_FIRST) {
+                    let v = unpack_pair(b[((k+i/TN)*p.ldb+bn+i%TN)/2u]);
                     sb[i]=v.x; sb[i+1u]=v.y;
                 } else {
-                    let v = unpack2x16float(b[((bn+i/16u)*p.ldb+k+i%16u)/2u]);
+                    let v = unpack_pair(b[((bn+i/16u)*p.ldb+k+i%16u)/2u]);
                     let j = (i%16u)*TN+i/16u;
                     sb[j]=v.x; sb[j+TN]=v.y;
                 }
@@ -102,31 +111,34 @@ fn direct(@builtin(workgroup_id) group:vec3<u32>, @builtin(local_invocation_inde
     var x3=vec4<f32>(0.0);
     for (var q=0u; q<p.K; q+=2u) {
         var u:vec4<f32>; var v:vec4<f32>; var s:vec4<f32>; var t:vec4<f32>;
-        if (TRANSPOSE) {
+        if (ROWS_FIRST) {
             let i=(q*p.lda+row)/2u;
-            let j=(q*p.ldb+col)/2u;
             let ii=i+p.lda/2u;
-            let jj=j+p.ldb/2u;
-            u=vec4<f32>(unpack2x16float(a[i]),unpack2x16float(a[i+1u]));
-            v=vec4<f32>(unpack2x16float(b[j]),unpack2x16float(b[j+1u]));
-            s=vec4<f32>(unpack2x16float(a[ii]),unpack2x16float(a[ii+1u]));
-            t=vec4<f32>(unpack2x16float(b[jj]),unpack2x16float(b[jj+1u]));
+            u=vec4<f32>(unpack_pair(a[i]),unpack_pair(a[i+1u]));
+            s=vec4<f32>(unpack_pair(a[ii]),unpack_pair(a[ii+1u]));
         } else {
             let i=(row*p.lda+q)/2u;
-            let j=(col*p.ldb+q)/2u;
             let da=p.lda/2u;
-            let db=p.ldb/2u;
-            let a0=unpack2x16float(a[i]);
-            let a1=unpack2x16float(a[i+da]);
-            let a2=unpack2x16float(a[i+2u*da]);
-            let a3=unpack2x16float(a[i+3u*da]);
-            let b0=unpack2x16float(b[j]);
-            let b1=unpack2x16float(b[j+db]);
-            let b2=unpack2x16float(b[j+2u*db]);
-            let b3=unpack2x16float(b[j+3u*db]);
+            let a0=unpack_pair(a[i]);
+            let a1=unpack_pair(a[i+da]);
+            let a2=unpack_pair(a[i+2u*da]);
+            let a3=unpack_pair(a[i+3u*da]);
             u=vec4<f32>(a0.x,a1.x,a2.x,a3.x);
-            v=vec4<f32>(b0.x,b1.x,b2.x,b3.x);
             s=vec4<f32>(a0.y,a1.y,a2.y,a3.y);
+        }
+        if (COLS_FIRST) {
+            let j=(q*p.ldb+col)/2u;
+            let jj=j+p.ldb/2u;
+            v=vec4<f32>(unpack_pair(b[j]),unpack_pair(b[j+1u]));
+            t=vec4<f32>(unpack_pair(b[jj]),unpack_pair(b[jj+1u]));
+        } else {
+            let j=(col*p.ldb+q)/2u;
+            let db=p.ldb/2u;
+            let b0=unpack_pair(b[j]);
+            let b1=unpack_pair(b[j+db]);
+            let b2=unpack_pair(b[j+2u*db]);
+            let b3=unpack_pair(b[j+3u*db]);
+            v=vec4<f32>(b0.x,b1.x,b2.x,b3.x);
             t=vec4<f32>(b0.y,b1.y,b2.y,b3.y);
         }
         x0=(x0+u.x*v)+s.x*t;
