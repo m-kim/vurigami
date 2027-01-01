@@ -30,8 +30,8 @@ Json gemm(demo::App& app,origami::webgpu::Context& context,const Json& r){
     return Json::Object{{"c_f32_bits",values},{"kernel",info.kernel},{"groups",info.groups},{"split_tiles",info.split_tiles},{"workspace_bytes",info.workspace_bytes},{"guards_ok",a.guards(ar)&&b.guards(br)&&c.guards(cv)&&scratch.guards(s)},{"padding_ok",padding},{"inputs_unchanged",ar==a.host&&br==b.host}};
 }
 std::string exchange(const std::string& line){static std::unique_ptr<demo::App> app;static std::unique_ptr<origami::webgpu::Context> context;Json response=Json::Object{{"protocol",1},{"id",nullptr},{"status","ok"}};
- try{auto r=Json::parse(line);response["id"]=r.at("id");demo::expect(r.at("protocol").u64()==1,"unsupported protocol");if(!app){app=std::make_unique<demo::App>();context=std::make_unique<origami::webgpu::Context>(app->attach());}
-    if(r.at("op").string()=="capabilities"){auto c=origami::webgpu::query(app->adapter);response["result"]=Json::Object{{"supported",c.supported},{"family",c.family},{"vendor_id",c.vendor_id},{"device_id",c.device_id},{"subgroup_size",c.subgroup_size},{"storage_bytes",app->limits.maxComputeWorkgroupStorageSize},{"workgroup_invocations",app->limits.maxComputeInvocationsPerWorkgroup}};}
+ try{auto r=Json::parse(line);response["id"]=r.at("id");demo::expect(r.at("protocol").u64()==1,"unsupported protocol");if(!app){app=std::make_unique<demo::App>();context=app->create_context();}
+    if(r.at("op").string()=="capabilities"){auto c=context->capabilities();response["result"]=Json::Object{{"supported",c.supported},{"family",c.family},{"vendor_id",c.vendor_id},{"device_id",c.device_id},{"subgroup_size",c.subgroup_size},{"storage_bytes",app->limits.maxComputeWorkgroupStorageSize},{"workgroup_invocations",app->limits.maxComputeInvocationsPerWorkgroup}};}
     else if(r.at("op").string()=="demo"){
         Json::Array cases;
         for(auto orientation:{"TN","NT"})for(auto shape:{std::array<uint32_t,3>{96,32,640},std::array<uint32_t,3>{32,32,8192}}){

@@ -19,9 +19,14 @@ struct Capabilities {
     bool subgroup_matrix=false;
     // Request SubgroupSizeControl when the matrix kernel must pin 32 lanes.
     bool requires_subgroup_size_control=false;
+    // A matching matrix exists, but its subgroup limits were omitted.
+    bool matrix_probe_required=false;
 };
 Capabilities query(WGPUAdapter adapter);
-struct AttachInfo { WGPUAdapter adapter=nullptr; WGPUDevice device=nullptr; bool allow_extrapolated_profile=false; };
+struct AttachInfo { WGPUAdapter adapter=nullptr; WGPUDevice device=nullptr; bool allow_extrapolated_profile=false;
+    // Only opt in when validating the pipeline before dispatch.
+    bool probe_matrix=false;
+};
 struct PrepareOptions {
     uint64_t workspace_limit=32ULL*1024*1024;
     bool warm_cache=false;
@@ -49,6 +54,7 @@ public:
 class Context {
     std::shared_ptr<detail::Context> impl_; friend struct detail::Access;
 public:
+    Capabilities capabilities() const;
     explicit Context(const AttachInfo&); Plan prepare(const Gemm&,const PrepareOptions& = {}) const;
 };
 }

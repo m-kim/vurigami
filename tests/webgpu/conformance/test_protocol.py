@@ -54,6 +54,19 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(response['result']['plan']['kernel'].startswith('portable_'),not matrix)
             self.assertEqual(response['audit']['live'],0)
 
+    def test_missing_matrix_bounds_require_probe(self):
+        cases=[(0,0,False,False),(0,0,True,True),(64,64,True,False)]
+        requests=[]
+        for i,(low,high,probe,_) in enumerate(cases):
+            caps=dict(subgroup_min=32,subgroup_size=64,matrix_min=low,matrix_max=high)
+            requests.append(json.dumps(dict(protocol=1,id=i,op='record',probe_matrix=probe,
+                problem=dict(m=32,n=32,k=1024,orientation='TN'),environment=dict(caps=caps))))
+        replies=self.exchange(requests)
+        self.assertEqual(len(replies),len(cases))
+        for reply,(_,_,_,matrix) in zip(replies,cases):
+            self.assertEqual(reply['status'],'ok',reply)
+            self.assertEqual(reply['result']['plan']['kernel'].startswith('portable_'),not matrix)
+
     def test_portable_stream_k(self):
         for orientation in ['TN','NT']:
             for budget in [0,33554432]:

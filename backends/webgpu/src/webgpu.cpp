@@ -19,8 +19,10 @@ EM_JS(int, origami_matrix_lanes, (WGPUAdapter adapter, size_t index, int fixed),
     const a = WebGPU.getJsObject(adapter);
     if (!a) return -1;
     const cfg = a.info.subgroupMatrixConfigs[index];
-    if (cfg.minSubgroupSize == null && cfg.maxSubgroupSize == null) return fixed;
-    return +(cfg.minSubgroupSize <= 32 && cfg.maxSubgroupSize >= 32);
+    // 0 excludes 32, 1 confirms it, 2 needs pipeline validation.
+    if (cfg.minSubgroupSize > 32 || (cfg.maxSubgroupSize != null && cfg.maxSubgroupSize < 32)) return 0;
+    if (cfg.minSubgroupSize == null || cfg.maxSubgroupSize == null) return fixed ? 1 : 2;
+    return 1;
 });
 #endif
 namespace origami::webgpu {
@@ -45,7 +47,7 @@ void validate(const Gemm& g){
         throw Error(Status::unsupported_operation,"operation exceeds 32-bit shader indexing");
 }
 }
-Capabilities query(WGPUAdapter adapter){
+static Capabilities query_adapter(WGPUAdapter adapter,bool probe){
     require(adapter,"query requires an adapter");Capabilities c;
     WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;
     gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query adapter info");
@@ -73,22 +75,30 @@ Capabilities query(WGPUAdapter adapter){
 #ifdef __EMSCRIPTEN__
         const int lanes=origami_matrix_lanes(adapter,i,fixed);
         if(lanes>=0){
-            if(lanes){c.subgroup_matrix=true;break;}
+            if(lanes==1){c.subgroup_matrix=true;break;}
+            if(lanes==2)c.matrix_probe_required=true;
             continue;
         }
 #endif
+        if(!fixed && !s.minSubgroupSize && !s.maxSubgroupSize)c.matrix_probe_required=true;
         if((s.minSubgroupSize<=32 && s.maxSubgroupSize>=32) ||
            (fixed && !s.minSubgroupSize && !s.maxSubgroupSize)){c.subgroup_matrix=true;break;}
     }
     wgpuAdapterInfoFreeMembers(info);
     if(!shape)return portable(c,"No 16x16x16 FP16 to FP32 matrix configuration");
-    if(!c.subgroup_matrix)return portable(c,"No confirmed 32-lane support for the 16x16x16 matrix configuration");
+    if(c.subgroup_matrix)c.matrix_probe_required=false;
+    if(!c.subgroup_matrix){
+        if(!c.matrix_probe_required)return portable(c,"Matrix configuration excludes 32 lanes");
+        if(!probe)return portable(c,"Matrix subgroup bounds missing, pipeline validation required");
+        c.subgroup_matrix=true;
+    }
     c.requires_subgroup_size_control=!fixed;
     c.subgroup_size=32;
     c.supported=true;
     c.reason=fixed?"16x16x16 with fixed 32-lane subgroups":"16x16x16 with explicit 32-lane subgroups";
     return c;
 }
+Capabilities query(WGPUAdapter adapter){return query_adapter(adapter,false);}
 namespace detail {
 struct Context {
     AttachInfo attach;Capabilities caps;WGPULimits limits=WGPU_LIMITS_INIT;
@@ -127,8 +137,9 @@ struct Invocation {
     ~Invocation(){if(group)wgpuBindGroupRelease(group);if(params)wgpuBufferRelease(params);}
 };
 }
+Capabilities Context::capabilities()const{require(impl_!=nullptr,"empty context");return impl_->caps;}
 Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Context>()){
-    require(attach.device,"attach requires a device");impl_->attach=attach;impl_->caps=query(attach.adapter);
+    require(attach.device,"attach requires a device");impl_->attach=attach;impl_->caps=query_adapter(attach.adapter,attach.probe_matrix);
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
     if(impl_->caps.subgroup_matrix){
         for(auto f:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})

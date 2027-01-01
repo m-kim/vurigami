@@ -24,6 +24,8 @@ struct App {
 #endif
     WGPUInstance instance=nullptr;WGPUAdapter adapter=nullptr;WGPUDevice device=nullptr;WGPUQueue queue=nullptr;
     bool gpu_timestamps=false;
+    bool probe_matrix=false;
+    std::string probe_result;
     WGPULimits limits=WGPU_LIMITS_INIT;std::mutex mutex;std::string errors;
     void poll(){
 #ifdef __EMSCRIPTEN__
@@ -55,8 +57,9 @@ struct App {
         WGPULimits available=WGPU_LIMITS_INIT;expect(wgpuAdapterGetLimits(adapter,&available)==WGPUStatus_Success,"query adapter limits");
         WGPULimits requested=WGPU_LIMITS_INIT;requested.maxComputeWorkgroupStorageSize=available.maxComputeWorkgroupStorageSize;requested.maxComputeInvocationsPerWorkgroup=available.maxComputeInvocationsPerWorkgroup;requested.maxComputeWorkgroupSizeX=available.maxComputeWorkgroupSizeX;requested.maxStorageBufferBindingSize=std::min<uint64_t>(available.maxStorageBufferBindingSize,buffer_limit);requested.maxBufferSize=std::min<uint64_t>(available.maxBufferSize,buffer_limit);
         std::vector<WGPUFeatureName> features;
-        if(caps.subgroup_matrix)features={WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix};
-        if(caps.requires_subgroup_size_control)features.push_back(WGPUFeatureName_SubgroupSizeControl);
+        probe_matrix=caps.matrix_probe_required;
+        if(caps.subgroup_matrix || probe_matrix)features={WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix};
+        if(caps.requires_subgroup_size_control || probe_matrix)features.push_back(WGPUFeatureName_SubgroupSizeControl);
         gpu_timestamps=timestamps && wgpuAdapterHasFeature(adapter,WGPUFeatureName_TimestampQuery);
         expect(!timestamps || gpu_timestamps || allow_host_timing,"timestamp-query unavailable");
         if(gpu_timestamps)features.push_back(WGPUFeatureName_TimestampQuery);
@@ -68,7 +71,43 @@ struct App {
         wgpuAdapterRequestDevice(adapter,&desc,callback);wait(pending.done);device=pending.device;expect(device,"request WebGPU device/features/limits");
         queue=wgpuDeviceGetQueue(device);expect(wgpuDeviceGetLimits(device,&limits)==WGPUStatus_Success,"query enabled limits");
     }catch(...){cleanup();throw;}}
-    origami::webgpu::AttachInfo attach(){return {adapter,device,true};}
+    std::unique_ptr<origami::webgpu::Context> create_context(){
+        using namespace origami::webgpu;
+        auto ctx=std::make_unique<Context>(AttachInfo{adapter,device,true,probe_matrix});
+        if(!probe_matrix || !ctx->capabilities().subgroup_matrix)return ctx;
+
+        // Validate the production matrix shaders before any dispatch. Keep
+        // successful pipelines cached and discard the entire context on error.
+        struct Probe {std::atomic<bool> done{false};bool ok=false;std::string message;};
+        auto result=std::make_shared<Probe>();
+        WGPUPopErrorScopeCallbackInfo cb=WGPU_POP_ERROR_SCOPE_CALLBACK_INFO_INIT;
+        cb.mode=WGPUCallbackMode_AllowSpontaneous;
+        // The callback may arrive after the wait times out.
+        cb.userdata1=new std::shared_ptr<Probe>(result);
+        cb.callback=[](WGPUPopErrorScopeStatus status,WGPUErrorType type,WGPUStringView message,void* data,void*){
+            std::unique_ptr<std::shared_ptr<Probe>> owner(static_cast<std::shared_ptr<Probe>*>(data));
+            auto& p=**owner;
+            p.ok=status==WGPUPopErrorScopeStatus_Success && type==WGPUErrorType_NoError;
+            if(!p.ok && message.data){
+                const auto length=message.length==WGPU_STRLEN?std::strlen(message.data):message.length;
+                p.message.assign(message.data,std::min<size_t>(length,300));
+            }
+            p.done=true;
+        };
+        wgpuDevicePushErrorScope(device,WGPUErrorFilter_Validation);
+        try{
+            ctx->prepare({32,32,1024,1024,1024,32,Orientation::TN});
+            ctx->prepare({32,32,1024,32,32,32,Orientation::NT});
+        }catch(const Error& e){probe_result=e.what();}
+        wgpuDevicePopErrorScope(device,cb);
+        wait(result->done);
+        if(result->ok && probe_result.empty()){
+            probe_result="16x16x16 FP16 to FP32 with 32 lanes validated by the device";
+            return ctx;
+        }
+        probe_result="32-lane matrix pipeline rejected. "+(probe_result.empty()?result->message:probe_result);
+        return std::make_unique<Context>(AttachInfo{adapter,device,true});
+    }
     void check_errors(){std::lock_guard<std::mutex> guard(mutex);if(!errors.empty())throw std::runtime_error(errors);}
     void submit(WGPUCommandEncoder encoder){auto command=wgpuCommandEncoderFinish(encoder,nullptr);wgpuQueueSubmit(queue,1,&command);wgpuCommandBufferRelease(command);wgpuCommandEncoderRelease(encoder);}
     void cleanup(){if(queue)wgpuQueueRelease(queue);if(device)wgpuDeviceRelease(device);if(adapter)wgpuAdapterRelease(adapter);

@@ -15,7 +15,7 @@ origami::webgpu::Orientation orientation(const Json& r){auto s=r.text("orientati
 origami::webgpu::Gemm problem(const Json& r){auto o=orientation(r);uint32_t m=r.at("m").u32(),n=r.at("n").u32(),k=r.at("k").u32();return {m,n,k,(r.has("lda")?r.at("lda").u32():(o==origami::webgpu::Orientation::TN?k:m)),(r.has("ldb")?r.at("ldb").u32():(o==origami::webgpu::Orientation::TN?k:n)),(r.has("ldc")?r.at("ldc").u32():m),o};}
 origami_layouts::Orientation layout(const origami::webgpu::Gemm& g){return g.orientation==origami::webgpu::Orientation::TN?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT;}
 origami_layouts::Problem shape(const origami::webgpu::Gemm& g){return {g.m,g.n,g.k,g.lda,g.ldb,g.ldc,layout(g)};}
-origami::webgpu::AttachInfo attach(const Json& r){origami::webgpu::AttachInfo a{mock::handle<WGPUAdapter>(2),mock::handle<WGPUDevice>(3),r.flag("allow_extrapolated_profile",false)};
+origami::webgpu::AttachInfo attach(const Json& r){origami::webgpu::AttachInfo a{mock::handle<WGPUAdapter>(2),mock::handle<WGPUDevice>(3),r.flag("allow_extrapolated_profile",false),r.flag("probe_matrix",false)};
  if(r.has("handles")){const auto& h=r.at("handles");if(!h.flag("adapter",true))a.adapter=nullptr;if(!h.flag("device",true))a.device=nullptr;}return a;
 }
 origami::webgpu::BufferView view(const Json& r,origami::webgpu::BufferView v){if(r.has("buffer"))v.buffer=mock::handle<WGPUBuffer>(r.at("buffer").u64());v.offset=r.integer("offset",v.offset);v.bytes=r.integer("bytes",v.bytes);return v;}

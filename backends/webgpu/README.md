@@ -12,6 +12,12 @@ Enable `ShaderF16`, `Subgroups` and `ChromiumExperimentalSubgroupMatrix` togethe
 to use that path. When `requires_subgroup_size_control` is true, also enable
 `SubgroupSizeControl`. The matrix shader then requests `@subgroup_size(32)`.
 The adapter and the selected matrix configuration must both support that size.
+When Chrome omits the matrix-specific subgroup bounds on a variable-width
+adapter, `query` sets `matrix_probe_required` and defaults to portable WGSL.
+The browser runner requests the matrix and size control features, then sets
+`AttachInfo.probe_matrix` to prepare TN and NT shaders inside a validation
+error scope. It keeps the context on success and creates a portable context
+on rejection. No work is dispatched during this check. See `examples/app.hpp`.
 The benchmark reports the selection reason in its runtime capabilities.
 Larger matrix tiles need increased device limits. Unknown
 adapter IDs require `AttachInfo.allow_extrapolated_profile=true` for this SM75

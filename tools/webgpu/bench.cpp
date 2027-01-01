@@ -175,12 +175,12 @@ std::string exchange(const std::string& line){
     static std::unique_ptr<demo::App> app;static std::unique_ptr<Initializer> init;static std::unique_ptr<origami::webgpu::Context> context;static std::unique_ptr<Timer> timer;
     Json response=Json::Object{{"status","ok"}};
     try{auto r=Json::parse(line);if(r.has("id"))response["id"]=r.at("id");
-        if(!app){app=std::make_unique<demo::App>(true,2ULL<<30,r.flag("allow_host_timing",false));init=std::make_unique<Initializer>(*app);context=std::make_unique<origami::webgpu::Context>(app->attach());timer=std::make_unique<Timer>(*app);}
+        if(!app){app=std::make_unique<demo::App>(true,2ULL<<30,r.flag("allow_host_timing",false));init=std::make_unique<Initializer>(*app);context=app->create_context();timer=std::make_unique<Timer>(*app);}
         if(r.at("op").string()=="capabilities"){
             WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;demo::expect(wgpuAdapterGetInfo(app->adapter,&info)==WGPUStatus_Success,"adapter info");auto string=[](WGPUStringView s){return s.data?std::string(s.data,s.length):std::string();};
             Json::Array overhead;for(unsigned i=0;i<7;i++)overhead.emplace_back(timer->measure(nullptr,0).first);
-            const auto caps=origami::webgpu::query(app->adapter);
-            response["result"]=Json::Object{{"family",caps.family},{"selection_reason",caps.reason},{"subgroup_matrix",caps.subgroup_matrix},{"requires_subgroup_size_control",caps.requires_subgroup_size_control},{"vendor_id",info.vendorID},{"device_id",info.deviceID},{"description",string(info.description)},{"device",string(info.device)},{"max_buffer_size",app->limits.maxBufferSize},{"max_storage_buffer_binding_size",app->limits.maxStorageBufferBindingSize},{"workgroup_storage",app->limits.maxComputeWorkgroupStorageSize},{"timestamp_query",app->gpu_timestamps},{"empty_window_ns",overhead}};wgpuAdapterInfoFreeMembers(info);
+            const auto caps=context->capabilities();
+            response["result"]=Json::Object{{"family",caps.family},{"selection_reason",app->probe_result.empty()?caps.reason:app->probe_result},{"subgroup_matrix",caps.subgroup_matrix},{"requires_subgroup_size_control",caps.requires_subgroup_size_control},{"vendor_id",info.vendorID},{"device_id",info.deviceID},{"description",string(info.description)},{"device",string(info.device)},{"max_buffer_size",app->limits.maxBufferSize},{"max_storage_buffer_binding_size",app->limits.maxStorageBufferBindingSize},{"workgroup_storage",app->limits.maxComputeWorkgroupStorageSize},{"timestamp_query",app->gpu_timestamps},{"empty_window_ns",overhead}};wgpuAdapterInfoFreeMembers(info);
         }else {demo::expect(r.at("op").string()=="benchmark","unsupported benchmark op");response["result"]=benchmark(*app,*init,*context,*timer,r);}
     }catch(const bench::TimerResolutionError& e){
         response["status"]="timer_unavailable";response["message"]=e.what();
