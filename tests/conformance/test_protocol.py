@@ -32,6 +32,59 @@ class ProtocolTests(unittest.TestCase):
         result=subprocess.run([ADAPTER],input=''.join(line+'\n' for line in lines),capture_output=True,text=True,timeout=20)
         self.assertEqual(result.returncode,0,result.stderr)
         return [json.loads(x) for x in result.stdout.splitlines()]
+    def matrix_request(self,caps,**options):
+        request=dict(protocol=1,id='matrix',op='capabilities',environment=dict(caps=caps))
+        request.update(options)
+        return self.exchange([json.dumps(request)])[0]
+
+    def test_matrix_selection(self):
+        small=dict(matrix_m=8,matrix_n=8,matrix_k=8)
+        self.assertEqual(self.matrix_request(dict(small,also_16=True))['result']['matrix_size'],16)
+        for invalid in [dict(matrix_a=1,matrix_b=1),dict(matrix_c=0,matrix_result=0),
+                        dict(matrix_stages=0),dict(matrix_k=16),dict(saturating=True)]:
+            caps=self.matrix_request(dict(small,**invalid))['result']
+            self.assertFalse(caps['supported'])
+            self.assertEqual(caps['matrix_size'],0)
+
+    def test_matrix_pipelines(self):
+        for orientation in ['TN','NT']:
+            for size in [8,16]:
+                caps=dict(matrix_m=size,matrix_n=size,matrix_k=size,vendor_id=4098,
+                          subgroup_size=64,subgroup_size_control=True)
+                for budget in [0,33554432]:
+                    g=dict(m=32,n=32,k=8192,orientation=orientation)
+                    r=self.matrix_request(caps,op='record',problem=g,workspace_limit=budget,
+                                          enabled=dict(subgroup_size_control=True))
+                    self.assertEqual(r['status'],'ok',r)
+                    plan=r['result']['plan']
+                    self.assertEqual(plan['matrix_size'],size)
+                    self.assertTrue(plan['extrapolated'])
+                    self.assertEqual(bool(plan['split_tiles']),bool(budget))
+                    reduce,gemm=[e for e in r['audit']['events'] if e['kind']=='pipeline']
+                    self.assertEqual(reduce['required_size'],0)
+                    self.assertEqual(gemm['required_size'],32)
+                    self.assertEqual(gemm['specialization'][8],size)
+                    self.assertEqual(gemm['shader'],orientation)
+
+    def test_native_32_lane_small_device(self):
+        caps=dict(matrix_m=8,matrix_n=8,matrix_k=8)
+        g=dict(m=32,n=32,k=8192,orientation='TN')
+        environment=dict(caps=caps,limits=dict(max_invocations=128))
+        r=self.matrix_request(caps,op='record',problem=g,environment=environment)
+        self.assertEqual(r['status'],'ok',r)
+        self.assertEqual(r['result']['plan']['split_tiles'],0)
+        gemm,=[e for e in r['audit']['events'] if e['kind']=='pipeline']
+        self.assertEqual(gemm['required_size'],0)
+        self.assertEqual(gemm['specialization'][8],8)
+
+    def test_variable_subgroup_requirements(self):
+        caps=dict(subgroup_size=64,subgroup_size_control=True)
+        for invalid in [dict(min_subgroup_size=64),dict(required_size_stages=0)]:
+            self.assertFalse(self.matrix_request(dict(caps,**invalid))['result']['supported'])
+        g=dict(m=32,n=32,k=8192,orientation='TN')
+        self.assertEqual(self.matrix_request(caps,op='plan',problem=g)['status'],'invalid_argument')
+        self.assertTrue(self.matrix_request(caps)['result']['requires_subgroup_size_control'])
+
     def test_exact_request_ids(self):
         ids=['with spaces','with\nnewline','quote"slash\\','\u03bb\U0001f4d0',18446744073709551615]
         replies=self.exchange([json.dumps(dict(protocol=1,id=x,op='empty',method='info')) for x in ids])

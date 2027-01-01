@@ -20,13 +20,19 @@ struct ShaderHarness {
         std::array<VkDescriptorSetLayoutBinding,4> bindings{};for(uint32_t i=0;i<4;++i)bindings[i]={i,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
         VkDescriptorSetLayoutCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};di.bindingCount=4;di.pBindings=bindings.data();check(vkCreateDescriptorSetLayout(a.device,&di,nullptr,&descriptors));
         VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT,0,52};VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};li.setLayoutCount=1;li.pSetLayouts=&descriptors;li.pushConstantRangeCount=1;li.pPushConstantRanges=&push;check(vkCreatePipelineLayout(a.device,&li,nullptr,&layout));
-        reduction=compile(reduce,sizeof(reduce),nullptr);
+        const auto& limits=app.properties.limits;
+        if(limits.maxComputeWorkGroupInvocations>=256 && limits.maxComputeWorkGroupSize[0]>=256)
+            reduction=compile(reduce,sizeof(reduce),nullptr);
     }
     VkPipeline compile(const uint32_t* code,size_t bytes,const Json* kernel){
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};mi.codeSize=bytes;mi.pCode=code;VkShaderModule module;check(vkCreateShaderModule(app.device,&mi,nullptr,&module));
-        uint32_t values[9]{};std::array<VkSpecializationMapEntry,9> entries{};if(kernel){const auto& k=*kernel;uint32_t v[]={k.at("n").u32(),k.at("m").u32(),k.at("depth_u").u32(),k.at("wave_n").u32(),k.at("wave_m").u32(),8,k.at("threads").u32(),0,0};std::copy(std::begin(v),std::end(v),values);}
+        uint32_t values[9]{};std::array<VkSpecializationMapEntry,9> entries{};if(kernel){const auto& k=*kernel;uint32_t v[]={k.at("n").u32(),k.at("m").u32(),k.at("depth_u").u32(),k.at("wave_n").u32(),k.at("wave_m").u32(),8,k.at("threads").u32(),0,app.caps.matrix_size};std::copy(std::begin(v),std::end(v),values);}
         for(uint32_t i=0;i<9;++i)entries[i]={i,i*4,4};VkSpecializationInfo spec{9,entries.data(),sizeof(values),values};
-        VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};ci.layout=layout;ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.pName="main";ci.stage.module=module;ci.stage.pSpecializationInfo=kernel?&spec:nullptr;if(kernel)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
+        VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};ci.layout=layout;ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.pName="main";ci.stage.module=module;ci.stage.pSpecializationInfo=kernel?&spec:nullptr;
+        VkPipelineShaderStageRequiredSubgroupSizeCreateInfo size{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
+        size.requiredSubgroupSize=32;
+        if(kernel && app.caps.requires_subgroup_size_control)ci.stage.pNext=&size;
+        if(kernel)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
         VkPipeline out{};auto status=vkCreateComputePipelines(app.device,VK_NULL_HANDLE,1,&ci,nullptr,&out);vkDestroyShaderModule(app.device,module,nullptr);check(status);return out;
     }
     VkPipeline pipeline(const Json& k,bool is_tn){auto id=k.at("id").string();auto it=pipelines.find(id);if(it!=pipelines.end())return it->second;auto value=is_tn?compile(tn,sizeof(tn),&k):compile(nt,sizeof(nt),&k);pipelines.emplace(id,value);return value;}
@@ -52,6 +58,7 @@ Json gemm(App& app,ShaderHarness& harness,const Json& request){
         auto* cp=reinterpret_cast<uint32_t*>(c.data+c.offset);for(uint32_t col=0;col<n;++col)for(uint32_t row=0;row<m;++row)cp[col*ldc+row]=0x7fc00000;
         app.run([&](auto command){vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,harness.layout,0,1,&set,0,nullptr);vkCmdPushConstants(command,harness.layout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(push),push);vkCmdDispatch(command,plan.at("groups").u32(),1,1);
             if(plan.at("split_tiles").u32()){
+                expect(harness.reduction,"Stream-K reduction requires 256 lanes");
                 VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
                 vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,0,1,&barrier,0,nullptr,0,nullptr);vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,harness.reduction);vkCmdDispatch(command,(m*n+255)/256,1,1);
             }

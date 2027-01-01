@@ -48,7 +48,8 @@ layout(set=0,binding=1,std430) readonly buffer B {uvec4 b[];};
 layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
 layout(set=0,binding=3,std430) writeonly buffer Scratch {float scratch[];};
 const bool STAGE_A=POLICY!=1,STAGE_B=POLICY!=2;
-const uint RM=TM/(WM*16),RN=TN/(WN*16),VEC=8;
+layout(constant_id=8) const uint FRAGMENT=16;
+const uint RM=TM/(WM*FRAGMENT),RN=TN/(WN*FRAGMENT),VEC=8;
 const uint NA=TM*(TK/VEC)/gl_WorkGroupSize.x,NB=TN*(TK/VEC)/gl_WorkGroupSize.x;
 shared uvec4 sa[STAGE_A?TM*(TK+PAD)/VEC:1];
 shared uvec4 sb[STAGE_B?TN*(TK+PAD)/VEC:1];
@@ -61,9 +62,9 @@ void main(){
  uint kb=begin%L,ke=min(L,end-tile*L);
  uint bm=(tile/(p.N/TN))*TM,bn=(tile%(p.N/TN))*TN;
  uint wr=gl_SubgroupID/WN,wc=gl_SubgroupID%WN;
- coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> acc[RM][RN];
+ coopmat<float,gl_ScopeSubgroup,FRAGMENT,FRAGMENT,gl_MatrixUseAccumulator> acc[RM][RN];
  [[unroll]] for(uint i=0;i<RM;++i) [[unroll]] for(uint j=0;j<RN;++j)
-  acc[i][j]=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+  acc[i][j]=coopmat<float,gl_ScopeSubgroup,FRAGMENT,FRAGMENT,gl_MatrixUseAccumulator>(0.0);
  uvec4 ta[STAGE_A?NA:1],tb[STAGE_B?NB:1];
  if(STAGE_A) [[unroll]] for(uint i=0;i<NA;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;ta[i]=a[((bm+x/(TK/VEC))*p.lda+kb*TK+(x%(TK/VEC))*VEC)/VEC];}
  if(STAGE_B) [[unroll]] for(uint i=0;i<NB;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;tb[i]=b[((bn+x/(TK/VEC))*p.ldb+kb*TK+(x%(TK/VEC))*VEC)/VEC];}
@@ -76,27 +77,27 @@ void main(){
    if(STAGE_A) [[unroll]] for(uint i=0;i<NA;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;ta[i]=a[((bm+x/(TK/VEC))*p.lda+bk+TK+(x%(TK/VEC))*VEC)/VEC];}
    if(STAGE_B) [[unroll]] for(uint i=0;i<NB;++i){uint x=gl_LocalInvocationIndex+i*gl_WorkGroupSize.x;tb[i]=b[((bn+x/(TK/VEC))*p.ldb+bk+TK+(x%(TK/VEC))*VEC)/VEC];}
   }
-  [[unroll]] for(uint kk=0;kk<TK;kk+=16){
-   coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> aa[RM];
+  [[unroll]] for(uint kk=0;kk<TK;kk+=FRAGMENT){
+   coopmat<float16_t,gl_ScopeSubgroup,FRAGMENT,FRAGMENT,gl_MatrixUseA> aa[RM];
    [[unroll]] for(uint i=0;i<RM;++i){
-    if(STAGE_A)coopMatLoad(aa[i],sa,((wr*RM*16+i*16)*(TK+PAD)+kk)/VEC,(TK+PAD)/VEC,gl_CooperativeMatrixLayoutRowMajor);
-    else coopMatLoad(aa[i],a,((bm+wr*RM*16+i*16)*p.lda+bk+kk)/VEC,p.lda/VEC,gl_CooperativeMatrixLayoutRowMajor);
+    if(STAGE_A)coopMatLoad(aa[i],sa,((wr*RM*FRAGMENT+i*FRAGMENT)*(TK+PAD)+kk)/VEC,(TK+PAD)/VEC,gl_CooperativeMatrixLayoutRowMajor);
+    else coopMatLoad(aa[i],a,((bm+wr*RM*FRAGMENT+i*FRAGMENT)*p.lda+bk+kk)/VEC,p.lda/VEC,gl_CooperativeMatrixLayoutRowMajor);
    }
    [[unroll]] for(uint j=0;j<RN;++j){
-    coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> bb;
-    if(STAGE_B)coopMatLoad(bb,sb,((wc*RN*16+j*16)*(TK+PAD)+kk)/VEC,(TK+PAD)/VEC,gl_CooperativeMatrixLayoutColumnMajor);
-    else coopMatLoad(bb,b,((bn+wc*RN*16+j*16)*p.ldb+bk+kk)/VEC,p.ldb/VEC,gl_CooperativeMatrixLayoutColumnMajor);
+    coopmat<float16_t,gl_ScopeSubgroup,FRAGMENT,FRAGMENT,gl_MatrixUseB> bb;
+    if(STAGE_B)coopMatLoad(bb,sb,((wc*RN*FRAGMENT+j*FRAGMENT)*(TK+PAD)+kk)/VEC,(TK+PAD)/VEC,gl_CooperativeMatrixLayoutColumnMajor);
+    else coopMatLoad(bb,b,((bn+wc*RN*FRAGMENT+j*FRAGMENT)*p.ldb+bk+kk)/VEC,p.ldb/VEC,gl_CooperativeMatrixLayoutColumnMajor);
     [[unroll]] for(uint i=0;i<RM;++i)acc[i][j]=coopMatMulAdd(aa[i],bb,acc[i][j]);
    }
   }
  }
  if(kb==0&&ke==L){
   [[unroll]] for(uint i=0;i<RM;++i) [[unroll]] for(uint j=0;j<RN;++j)
-   coopMatStore(acc[i][j],c,(bm+wr*RM*16+i*16)*p.ldc+bn+wc*RN*16+j*16,p.ldc,gl_CooperativeMatrixLayoutRowMajor);
+   coopMatStore(acc[i][j],c,(bm+wr*RM*FRAGMENT+i*FRAGMENT)*p.ldc+bn+wc*RN*FRAGMENT+j*FRAGMENT,p.ldc,gl_CooperativeMatrixLayoutRowMajor);
  }else{
   uint first=((tile*L+1)*p.groups-1)/W,slot=gid-first;
   [[unroll]] for(uint i=0;i<RM;++i) [[unroll]] for(uint j=0;j<RN;++j)
-   coopMatStore(acc[i][j],scratch,(tile*p.slots+slot)*TM*TN+(wr*RM*16+i*16)*TN+wc*RN*16+j*16,TN,gl_CooperativeMatrixLayoutRowMajor);
+   coopMatStore(acc[i][j],scratch,(tile*p.slots+slot)*TM*TN+(wr*RM*FRAGMENT+i*FRAGMENT)*TN+wc*RN*FRAGMENT+j*FRAGMENT,TN,gl_CooperativeMatrixLayoutRowMajor);
  }
  begin=tile*L+ke;
  }

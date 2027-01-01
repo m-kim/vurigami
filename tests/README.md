@@ -5,6 +5,13 @@ a JSON Lines adapter protocol and independent Python mathematical oracles are th
 contract for a future Rust or other language implementation. Python 3.9+ is a test
 dependency only; the installed library has no Python dependency.
 
+The browser benchmark adds [site tests](../site/README.md#tests) under `tests/site/`.
+Its versioned JSON fixtures define timing/result acceptance independently of
+JavaScript. Node tests exercise the shared contract and real SQLite queries;
+an opt-in Chromium test executes the packaged C++ Wasm, downloads results and
+checks stop, hidden-tab and unsupported-device behavior. These tests do not add
+Node or Cloudflare dependencies to the core library or its existing CTest suites.
+
 ## Run on a machine without a GPU
 
 ```sh
@@ -72,7 +79,7 @@ invariants intact. Do not regenerate expected results silently during a test run
 
 ## Execute the actual shaders
 
-GPU tests are opt-in and currently require the supported SM75 device `10de:1f15`.
+Vulkan GPU tests are opt-in and require a [compatible FP16/FP32 cooperative matrix device](../backends/vulkan/README.md).
 Install the Khronos validation layer for the validation run:
 
 ```sh

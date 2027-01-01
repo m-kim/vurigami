@@ -10,13 +10,13 @@ using test::Json;
 namespace {
 Json kernel(const origami_layouts::Kernel& k){return Json::Object{{"id",k.id},{"m",k.tm},{"n",k.tn},{"depth_u",k.depth_u},{"wave_m",k.wm},{"wave_n",k.wn},{"threads",k.threads},{"shared_bytes",k.shared}};}
 Json plan(const origami_layouts::Plan& p){return Json::Object{{"id",p.id},{"kernel",kernel(p.kernel)},{"tiles",p.tiles},{"iterations",p.iterations},{"groups",p.groups},{"slots",p.slots},{"split_tiles",p.split_tiles},{"partial_segments",p.partial_segments},{"workspace_bytes",p.workspace}};}
-Json info(const origami::PlanInfo& p){return Json::Object{{"kernel",p.kernel},{"family",p.family},{"m",p.tile_m},{"n",p.tile_n},{"depth_u",p.depth_u},{"groups",p.groups},{"split_tiles",p.split_tiles},{"workspace_bytes",p.workspace_bytes},{"a_bytes",p.a_bytes},{"b_bytes",p.b_bytes},{"c_bytes",p.c_bytes},{"extrapolated",p.extrapolated_profile}};}
+Json info(const origami::PlanInfo& p){return Json::Object{{"kernel",p.kernel},{"family",p.family},{"m",p.tile_m},{"n",p.tile_n},{"depth_u",p.depth_u},{"groups",p.groups},{"split_tiles",p.split_tiles},{"workspace_bytes",p.workspace_bytes},{"a_bytes",p.a_bytes},{"b_bytes",p.b_bytes},{"c_bytes",p.c_bytes},{"matrix_size",p.matrix_size},{"extrapolated",p.extrapolated_profile}};}
 origami::Orientation orientation(const Json& r){auto s=r.text("orientation","TN");return s=="TN"?origami::Orientation::TN:s=="NT"?origami::Orientation::NT:static_cast<origami::Orientation>(99);}
 origami::Gemm problem(const Json& r){auto o=orientation(r);uint32_t m=r.at("m").u32(),n=r.at("n").u32(),k=r.at("k").u32();return {m,n,k,(r.has("lda")?r.at("lda").u32():(o==origami::Orientation::TN?k:m)),(r.has("ldb")?r.at("ldb").u32():(o==origami::Orientation::TN?k:n)),(r.has("ldc")?r.at("ldc").u32():m),o};}
 origami_layouts::Orientation layout(const origami::Gemm& g){return g.orientation==origami::Orientation::TN?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT;}
 origami_layouts::Problem shape(const origami::Gemm& g){return {g.m,g.n,g.k,g.lda,g.ldb,g.ldc,layout(g)};}
 origami::AttachInfo attach(const Json& r){origami::AttachInfo a{mock::handle<VkInstance>(1),mock::handle<VkPhysicalDevice>(2),mock::handle<VkDevice>(3),{true,true,true,true,true,true},mock::handle<VkPipelineCache>(r.integer("pipeline_cache",0))};
- if(r.has("enabled")){const auto& e=r.at("enabled");a.enabled={e.flag("cooperative_matrix",true),e.flag("shader_float16",true),e.flag("storage_buffer_16bit",true),e.flag("vulkan_memory_model",true),e.flag("vulkan_memory_model_device_scope",true),e.flag("compute_full_subgroups",true)};}
+ if(r.has("enabled")){const auto& e=r.at("enabled");a.enabled={e.flag("cooperative_matrix",true),e.flag("shader_float16",true),e.flag("storage_buffer_16bit",true),e.flag("vulkan_memory_model",true),e.flag("vulkan_memory_model_device_scope",true),e.flag("compute_full_subgroups",true),e.flag("subgroup_size_control",false)};}
  if(r.has("handles")){const auto& h=r.at("handles");if(!h.flag("instance",true))a.instance=VK_NULL_HANDLE;if(!h.flag("physical",true))a.physical_device=VK_NULL_HANDLE;if(!h.flag("device",true))a.device=VK_NULL_HANDLE;}
  return a;
 }
@@ -30,7 +30,7 @@ bool make(const origami::Gemm& g,const Json& r,ModelProfile h,ModelKernel c,Mode
  return make_plan(ModelProblem{g.n,g.m,g.k,g.ldb,g.lda,g.ldc},h,c,unsigned(r.integer("groups",1)),p);
 }
 Json execute(const Json& r){auto op=r.at("op").string();
- if(op=="capabilities"){auto a=attach(r);auto c=origami::query(a.instance,a.physical_device);return Json::Object{{"supported",c.supported},{"family",c.family},{"vendor_id",c.vendor_id},{"device_id",c.device_id},{"subgroup_size",c.subgroup_size}};}
+ if(op=="capabilities"){auto a=attach(r);auto c=origami::query(a.instance,a.physical_device);return Json::Object{{"supported",c.supported},{"family",c.family},{"vendor_id",c.vendor_id},{"device_id",c.device_id},{"subgroup_size",c.subgroup_size},{"matrix_size",c.matrix_size},{"requires_subgroup_size_control",c.requires_subgroup_size_control}};}
  if(op=="catalog"){Json::Array out;for(auto o:{origami_layouts::Orientation::TN,origami_layouts::Orientation::NT})for(auto& k:origami_layouts::kernels(o))out.push_back(kernel(k));return out;}
  if(op=="empty"){
   auto method=r.at("method").string();if(method=="query")origami::query(VK_NULL_HANDLE,VK_NULL_HANDLE);else if(method=="attach")origami::Context context(origami::AttachInfo{});else if(method=="info")origami::Plan{}.info();else if(method=="bind")origami::Plan{}.bind({});else if(method=="record")origami::Invocation{}.record(VK_NULL_HANDLE);else throw std::invalid_argument("unknown empty-object method");return Json::Object{};

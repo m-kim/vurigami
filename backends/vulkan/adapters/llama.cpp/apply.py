@@ -45,14 +45,15 @@ def main():
     edit('        device->device = device->physical_device.createDevice(device_create_info);','''        device->device = device->physical_device.createDevice(device_create_info);
 #ifdef GGML_VULKAN_ORIGAMI
         if (const char* enabled = std::getenv("GGML_VK_ORIGAMI")) {
+            const auto caps = origami::query(VkInstance(vk_instance.instance), VkPhysicalDevice(device->physical_device));
             if (std::string(enabled) == "1" && device->coopmat_support &&
                 vk12_features.shaderFloat16 && vk11_features.storageBuffer16BitAccess &&
                 vk12_features.vulkanMemoryModel && vk12_features.vulkanMemoryModelDeviceScope && device->subgroup_require_full_support &&
-                origami::query(VkInstance(vk_instance.instance),VkPhysicalDevice(device->physical_device)).supported) {
+                caps.supported && !caps.requires_subgroup_size_control) {
                 device->origami_context = std::make_unique<origami::Context>(origami::AttachInfo{
                     VkInstance(vk_instance.instance),VkPhysicalDevice(device->physical_device),VkDevice(device->device),
                     {true,true,true,true,true,true},VK_NULL_HANDLE});
-                std::cerr << "origami-vulkan: attached validated SM75 family package\\n";
+                std::cerr << "origami-vulkan: attached cooperative matrix size " << caps.matrix_size << "\\n";
             }
         }
 #endif''')

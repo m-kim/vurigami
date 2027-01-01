@@ -34,13 +34,14 @@ Capabilities query(VkInstance instance,VkPhysicalDevice physical) {
     require(instance && physical,"query requires instance and physical device");
     Capabilities out;
     VkPhysicalDeviceSubgroupProperties subgroup{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+    VkPhysicalDeviceSubgroupSizeControlProperties sizes{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
+    VkPhysicalDeviceCooperativeMatrixPropertiesKHR matrix{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_PROPERTIES_KHR};
+    subgroup.pNext=&sizes;sizes.pNext=&matrix;
     VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};props.pNext=&subgroup;
     vkGetPhysicalDeviceProperties2(physical,&props);
     out.vendor_id=props.properties.vendorID;out.device_id=props.properties.deviceID;out.subgroup_size=subgroup.subgroupSize;
-    if(out.vendor_id!=0x10de || out.device_id!=0x1f15){out.reason="no validated family package for this device";return out;}
-    out.family="nvidia-sm75-10de-1f15";
     if(props.properties.apiVersion<VK_API_VERSION_1_2){out.reason="Vulkan 1.2 required";return out;}
-    if(subgroup.subgroupSize!=32 || !(subgroup.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT) || !(subgroup.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT)){
+    if(!(subgroup.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT) || !(subgroup.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT)){
         out.reason="32-lane compute subgroups with basic operations required";return out;
     }
     uint32_t count=0;check(vkEnumerateDeviceExtensionProperties(physical,nullptr,&count,nullptr),"enumerate extensions");
@@ -56,6 +57,17 @@ Capabilities query(VkInstance instance,VkPhysicalDevice physical) {
     VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};f11.pNext=&f12;
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};features.pNext=&f11;
     vkGetPhysicalDeviceFeatures2(physical,&features);
+    if(!(matrix.cooperativeMatrixSupportedStages&VK_SHADER_STAGE_COMPUTE_BIT)){
+        out.reason="compute cooperative matrices required";return out;
+    }
+    out.requires_subgroup_size_control=subgroup.subgroupSize!=32;
+    if(out.requires_subgroup_size_control){
+        if(!subgroup_features.subgroupSizeControl || sizes.minSubgroupSize>32 || sizes.maxSubgroupSize<32 ||
+           !(sizes.requiredSubgroupSizeStages&VK_SHADER_STAGE_COMPUTE_BIT)){
+            out.reason="cannot request 32-lane compute subgroups";return out;
+        }
+        out.max_compute_workgroup_subgroups=sizes.maxComputeWorkgroupSubgroups;
+    }
     if(!subgroup_features.computeFullSubgroups){out.reason="computeFullSubgroups required for cooperative-matrix pipelines";return out;}
     if(!cm.cooperativeMatrix || !f12.shaderFloat16 || !f11.storageBuffer16BitAccess || !f12.vulkanMemoryModel || !f12.vulkanMemoryModelDeviceScope){
         out.reason="required FP16 storage/arithmetic and Vulkan memory-model features absent";return out;
@@ -66,8 +78,17 @@ Capabilities query(VkInstance instance,VkPhysicalDevice physical) {
     std::vector<VkCooperativeMatrixPropertiesKHR> shapes(count);
     for(auto& s:shapes)s.sType=VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR;
     check(get(physical,&count,shapes.data()),"query matrix shapes");
-    found=false;for(const auto& s:shapes)found|=s.MSize==16&&s.NSize==16&&s.KSize==16&&s.AType==VK_COMPONENT_TYPE_FLOAT16_KHR&&s.BType==VK_COMPONENT_TYPE_FLOAT16_KHR&&s.CType==VK_COMPONENT_TYPE_FLOAT32_KHR&&s.ResultType==VK_COMPONENT_TYPE_FLOAT32_KHR&&s.scope==VK_SCOPE_SUBGROUP_KHR&&!s.saturatingAccumulation;
-    out.supported=found;out.reason=found?"supported":"16x16x16 FP16/FP32 subgroup matrix operations required";
+    for(const auto& s:shapes){
+        if((s.MSize==16 || s.MSize==8) && s.NSize==s.MSize && s.KSize==s.MSize &&
+           s.AType==VK_COMPONENT_TYPE_FLOAT16_KHR && s.BType==VK_COMPONENT_TYPE_FLOAT16_KHR &&
+           s.CType==VK_COMPONENT_TYPE_FLOAT32_KHR && s.ResultType==VK_COMPONENT_TYPE_FLOAT32_KHR &&
+           s.scope==VK_SCOPE_SUBGROUP_KHR && !s.saturatingAccumulation)
+            out.matrix_size=std::max(out.matrix_size,s.MSize);
+    }
+    out.supported=out.matrix_size!=0;
+    out.reason=out.supported?"supported":"16x16x16 or 8x8x8 FP16/FP32 subgroup matrix operations required";
+    out.extrapolated_profile=out.vendor_id!=0x10de || out.device_id!=0x1f15 || out.matrix_size!=16;
+    out.family=out.extrapolated_profile?"vulkan-cooperative-matrix":"nvidia-sm75-10de-1f15";
     return out;
 }
 
@@ -91,12 +112,15 @@ struct Context {
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};mi.codeSize=bytes;mi.pCode=code;
         VkShaderModule module;check(vkCreateShaderModule(attach.device,&mi,nullptr,&module),"create shader module");
         std::array<uint32_t,9> values{};std::array<VkSpecializationMapEntry,9> entries{};
-        if(plan){const auto& c=plan->kernel;values={c.tn,c.tm,c.depth_u,c.wn,c.wm,8,c.threads,0,0};}
+        if(plan){const auto& c=plan->kernel;values={c.tn,c.tm,c.depth_u,c.wn,c.wm,8,c.threads,0,caps.matrix_size};}
         for(uint32_t i=0;i<9;++i)entries[i]={i,i*4,4};
         VkSpecializationInfo specialization{uint32_t(entries.size()),entries.data(),sizeof(values),values.data()};
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.module=module;ci.stage.pName="main";
         ci.stage.pSpecializationInfo=plan?&specialization:nullptr;ci.layout=layout;
+        VkPipelineShaderStageRequiredSubgroupSizeCreateInfo size{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
+        size.requiredSubgroupSize=32;
+        if(plan && caps.requires_subgroup_size_control)ci.stage.pNext=&size;
         if(plan)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
         VkPipeline result=VK_NULL_HANDLE;auto status=vkCreateComputePipelines(attach.device,attach.pipeline_cache,1,&ci,nullptr,&result);
         vkDestroyShaderModule(attach.device,module,nullptr);
@@ -124,6 +148,7 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->attach=attach;impl_->caps=query(attach.instance,attach.physical_device);
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
     const auto& e=attach.enabled;
+    require(!impl_->caps.requires_subgroup_size_control || e.subgroup_size_control,"enable subgroupSizeControl to request 32 lanes");
     require(e.cooperative_matrix&&e.shader_float16&&e.storage_buffer_16bit&&e.vulkan_memory_model&&e.vulkan_memory_model_device_scope&&e.compute_full_subgroups,
             "application must enable and declare required logical-device features");
     vkGetPhysicalDeviceProperties(attach.physical_device,&impl_->properties);
@@ -134,7 +159,10 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT,0,52};
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};li.setLayoutCount=1;li.pSetLayouts=&impl_->descriptors;li.pushConstantRangeCount=1;li.pPushConstantRanges=&push;
     check(vkCreatePipelineLayout(attach.device,&li,nullptr,&impl_->layout),"create pipeline layout");
-    impl_->reduction=impl_->pipeline(reduction_code,sizeof(reduction_code),nullptr);
+    // The fixed reduction shader needs 256 lanes. Smaller devices can still use direct plans.
+    const auto& limits=impl_->properties.limits;
+    if(limits.maxComputeWorkGroupInvocations>=256 && limits.maxComputeWorkGroupSize[0]>=256)
+        impl_->reduction=impl_->pipeline(reduction_code,sizeof(reduction_code),nullptr);
 }
 
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
@@ -154,6 +182,8 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
     for(const auto& candidate:candidates){
         const auto& kernel=candidate.kernel;
+        if(impl_->caps.requires_subgroup_size_control && kernel.threads/32>impl_->caps.max_compute_workgroup_subgroups)continue;
+        if(candidate.split_tiles && !impl_->reduction)continue;
         if(candidate.workspace>options.workspace_limit||candidate.workspace>limits.maxStorageBufferRange||candidate.groups>limits.maxComputeWorkGroupCount[0]||
            kernel.shared>limits.maxComputeSharedMemorySize||kernel.threads>limits.maxComputeWorkGroupInvocations||kernel.threads>limits.maxComputeWorkGroupSize[0]||
            (candidate.split_tiles&&(uint64_t(g.m)*g.n+255)/256>limits.maxComputeWorkGroupCount[0]))continue;
@@ -163,7 +193,7 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     if(a>limits.maxStorageBufferRange||b>limits.maxStorageBufferRange||c>limits.maxStorageBufferRange||!best)
         throw Error(Status::unsupported_operation,"no legal kernel within shape, descriptor and workspace limits");
     auto p=std::make_shared<detail::Plan>();p->context=impl_;p->problem=g;p->selection=*best;
-    p->info={best->kernel.id,impl_->caps.family,best->kernel.tm,best->kernel.tn,best->kernel.depth_u,best->groups,best->split_tiles,best->workspace,a,b,c,!tn};
+    p->info={best->kernel.id,impl_->caps.family,best->kernel.tm,best->kernel.tn,best->kernel.depth_u,best->groups,best->split_tiles,best->workspace,a,b,c,!tn || impl_->caps.extrapolated_profile,impl_->caps.matrix_size};
     std::lock_guard<std::mutex> guard(impl_->mutex);
     auto found=impl_->pipelines.find(best->kernel.id);
     if(found==impl_->pipelines.end()){

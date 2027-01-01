@@ -15,7 +15,7 @@
     },
     "shaders/tn.comp": {
       "source": "origami_large/shaders/main.comp",
-      "sha256": "8dcc84f9cc743d953543bc19485b966e68ba536cc88028be0753217a9b294c1d"
+      "sha256": "996d585ef29b9b3dc3bc4e6f106ab9a8c081a80af5e523dcf05476930e9366c5"
     },
     "src/internal/nt/model.cpp": {
       "source": "origami_nt/src/model.cpp",
@@ -31,7 +31,7 @@
     },
     "shaders/nt.comp": {
       "source": "origami_nt/shaders/main.comp",
-      "sha256": "faf143daefaac0852895c46bd73220fc39388130fe4ff6dea7596ceaf961c6f4"
+      "sha256": "aae71c8a1bb3fa805b13b8592646d2d2ee36c3ddb30ee3e29ae10cd056525d7c"
     },
     "shaders/reduce.comp": {
       "source": "origami_large/shaders/reduce.comp",
@@ -42,12 +42,12 @@
       "sha256": "391a17b2b3c822a7f806a79d359d8f9a7a02679ffaf14668dabbb30e6943f1b6"
     },
     "src/tn_spv.inc": {
-      "source": "build/origami-large/main.spv",
-      "binary_sha256": "0dd91f4058584eeb154dfa13491d0bc61ae662b11c59c75ff42b69d0de599081"
+      "source": "shaders/tn.comp",
+      "binary_sha256": "a863fb208e53498937e40331eb0a38d0ca8c745db482940b7de04d8054c6848c"
     },
     "src/nt_spv.inc": {
-      "source": "build/origami-nt/main.spv",
-      "binary_sha256": "9e3f2b810a9a7e4cd50de569efa7dfc707afbbc0b84bc54c57a0a39e73ffcd76"
+      "source": "shaders/nt.comp",
+      "binary_sha256": "58c9f91cb3609a21a76bf5120afc358180f5993848d9b00514d9e51b30ea1497"
     },
     "src/reduce_spv.inc": {
       "source": "build/origami-large/reduce.spv",

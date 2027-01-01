@@ -57,7 +57,7 @@ def verify(case,response):
         events=response['audit']['events'];pipelines=[x for x in events if x['kind']=='pipeline']
         assert [x['shader'] for x in pipelines]==['reduce',request['problem'].get('orientation','TN')]
         assert pipelines[1]['full_subgroups'], 'full-subgroup requirement omitted'
-        assert pipelines[1]['specialization']==[k['n'],k['m'],k['depth_u'],k['wave_n'],k['wave_m'],8,k['threads'],0,0]
+        assert pipelines[1]['specialization']==[k['n'],k['m'],k['depth_u'],k['wave_n'],k['wave_m'],8,k['threads'],0,16]
         if kind=='record':check_record(request,response,k)
 
 def check_record(request,response,kernel):

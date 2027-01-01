@@ -25,12 +25,15 @@ struct EnabledFeatures {
     // Supported features cannot be used unless the application enabled them.
     bool cooperative_matrix=false, shader_float16=false, storage_buffer_16bit=false;
     bool vulkan_memory_model=false, vulkan_memory_model_device_scope=false;
-    bool compute_full_subgroups=false;
+    bool compute_full_subgroups=false, subgroup_size_control=false;
 };
 struct Capabilities {
     bool supported=false;
     std::string reason, family;
-    uint32_t vendor_id=0, device_id=0, subgroup_size=0;
+    uint32_t vendor_id=0, device_id=0, subgroup_size=0; // Device default.
+    uint32_t matrix_size=0; // Selected cooperative matrix M, N and K.
+    bool requires_subgroup_size_control=false, extrapolated_profile=false;
+    uint32_t max_compute_workgroup_subgroups=0;
 };
 Capabilities query(VkInstance instance, VkPhysicalDevice physical_device);
 struct AttachInfo {
@@ -50,6 +53,7 @@ struct PlanInfo {
     uint32_t tile_m=0, tile_n=0, depth_u=0, groups=0, split_tiles=0;
     VkDeviceSize workspace_bytes=0, a_bytes=0, b_bytes=0, c_bytes=0;
     bool extrapolated_profile=false;
+    uint32_t matrix_size=0;
 };
 namespace detail { struct Context; struct Plan; struct Invocation; }
 class Invocation {

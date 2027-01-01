@@ -6,12 +6,13 @@ supplies its device, buffers, workspace and command buffers. The library records
 GPU work without creating a queue, submitting commands, waiting, moving tensors
 or allocating operand memory.
 
-The initial validated package targets NVIDIA `10de:1f15` (SM75, RTX 2060 Mobile).
-Other devices return `Status::unsupported_device`. Vendor and device-family
-kernels and profiles are the intended extension point. This package retains
-the experiment's 23 configurations / 12 macrotiles per orientation. The TN
-selector uses the existing coefficients; NT coefficients remain an unfitted
-extrapolation. Neither portability nor an 80%-of-native guarantee is implied.
+Vulkan selects the largest supported square subgroup matrix, preferring
+16×16×16 over 8×8×8. Both require FP16 inputs and FP32 accumulation and output.
+The selected dimension is available in `Capabilities::matrix_size` and
+`PlanInfo::matrix_size`. Both paths use the same 23 configurations and 12
+macrotiles per orientation. Only the 16×16×16 TN profile on NVIDIA
+`10de:1f15` (SM75, RTX 2060 Mobile) is calibrated. Other devices, 8×8×8 and
+NT use extrapolated rankings, flagged by `PlanInfo::extrapolated_profile`.
 
 ## Build and install
 
@@ -55,9 +56,9 @@ shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
    `cooperativeMatrix`, `shaderFloat16`, `storageBuffer16BitAccess`,
    `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, and `computeFullSubgroups`.
    On Vulkan 1.2 also enable `VK_EXT_subgroup_size_control`; Vulkan 1.3 promotes
-   that extension. Use Vulkan 1.2 or
-   newer, with compute subgroups of size 32 and the queried 16x16x16 FP16/FP32
-   matrix mode. Do not override the subgroup size for Origami pipelines.
+   that extension. Kernels use 32 lanes. If the query reports
+   `requires_subgroup_size_control`, enable `subgroupSizeControl` and declare
+   `EnabledFeatures::subgroup_size_control` so the pipeline can request 32 lanes.
 3. Attach the existing instance, physical device and logical device. Declare
    the features actually enabled; physical support alone does not enable them.
 4. Prepare a GEMM plan, allocate the reported workspace from the application's
@@ -68,8 +69,9 @@ shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
 ```cpp
 #include <origami/vulkan.hpp>
 
+auto caps = origami::query(instance, physical);
 origami::Context context({instance, physical, device,
-                         {true, true, true, true, true, true}, pipeline_cache});
+                         {true, true, true, true, true, true, caps.requires_subgroup_size_control}, pipeline_cache});
 // Public column-major TN: A stored K x M, B stored K x N, C stored M x N.
 origami::Gemm description{M, N, K, lda, ldb, ldc, origami::Orientation::TN};
 auto plan = context.prepare(description, origami::PrepareOptions{32 * 1024 * 1024, false});

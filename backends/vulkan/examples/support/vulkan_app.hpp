@@ -17,14 +17,15 @@ struct App {
     VkInstance instance{};VkPhysicalDevice physical{};VkDevice device{};VkQueue queue{};
     VkCommandPool pool{};VkCommandBuffer command{};VkFence fence{};
     VkPhysicalDeviceProperties properties{};VkPhysicalDeviceMemoryProperties memory{};
+    origami::Capabilities caps;
     App(){
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};app.apiVersion=VK_API_VERSION_1_3;
         VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&app;
         check(vkCreateInstance(&ii,nullptr,&instance));
         uint32_t count=0;check(vkEnumeratePhysicalDevices(instance,&count,nullptr));
         std::vector<VkPhysicalDevice> devices(count);check(vkEnumeratePhysicalDevices(instance,&count,devices.data()));
-        for(auto d:devices)if(origami::query(instance,d).supported){physical=d;break;}
-        expect(physical,"no supported Origami family package");
+        for(auto d:devices){caps=origami::query(instance,d);if(caps.supported){physical=d;break;}}
+        expect(physical,"no compatible FP16/FP32 cooperative matrix device");
         vkGetPhysicalDeviceProperties(physical,&properties);vkGetPhysicalDeviceMemoryProperties(physical,&memory);
         vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,nullptr);std::vector<VkQueueFamilyProperties> families(count);
         vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,families.data());
@@ -33,10 +34,11 @@ struct App {
         float priority=1;VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};qi.queueFamilyIndex=family;qi.queueCount=1;qi.pQueuePriorities=&priority;
         VkPhysicalDeviceCooperativeMatrixFeaturesKHR cm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};cm.cooperativeMatrix=VK_TRUE;
         VkPhysicalDeviceSubgroupSizeControlFeatures subgroup{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};subgroup.pNext=&cm;subgroup.computeFullSubgroups=VK_TRUE;
+        subgroup.subgroupSizeControl=caps.requires_subgroup_size_control;
         VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};f12.pNext=&subgroup;f12.shaderFloat16=VK_TRUE;f12.vulkanMemoryModel=VK_TRUE;f12.vulkanMemoryModelDeviceScope=VK_TRUE;
         VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};f11.pNext=&f12;f11.storageBuffer16BitAccess=VK_TRUE;
-        const char* extension=VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME;
-        VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.pNext=&f11;di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;di.enabledExtensionCount=1;di.ppEnabledExtensionNames=&extension;
+        const char* extensions[]={VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME};
+        VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.pNext=&f11;di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;di.enabledExtensionCount=properties.apiVersion<VK_API_VERSION_1_3?2:1;di.ppEnabledExtensionNames=extensions;
         check(vkCreateDevice(physical,&di,nullptr,&device));vkGetDeviceQueue(device,family,0,&queue);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pi.queueFamilyIndex=family;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         check(vkCreateCommandPool(device,&pi,nullptr,&pool));
@@ -44,7 +46,7 @@ struct App {
         check(vkAllocateCommandBuffers(device,&ai,&command));
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};check(vkCreateFence(device,&fi,nullptr,&fence));
     }
-    origami::AttachInfo attach() const{return {instance,physical,device,{true,true,true,true,true,true},VK_NULL_HANDLE};}
+    origami::AttachInfo attach() const{return {instance,physical,device,{true,true,true,true,true,true,caps.requires_subgroup_size_control},VK_NULL_HANDLE};}
     void run(const std::function<void(VkCommandBuffer)>& record){
         check(vkResetCommandBuffer(command,0));check(vkResetFences(device,1,&fence));
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};check(vkBeginCommandBuffer(command,&begin));
