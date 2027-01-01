@@ -89,7 +89,12 @@ struct Timer {
     }
     ~Timer(){if(queries){wgpuQuerySetDestroy(queries);wgpuQuerySetRelease(queries);}}
 };
-Json check(demo::App& app,const origami::webgpu::Gemm& g,Buffer& a,Buffer& b,Buffer& c,Buffer& scratch){
+struct SampleMismatch : std::runtime_error {
+    bool portable;
+    SampleMismatch(const origami::webgpu::PlanInfo& info,const std::string& message)
+        :std::runtime_error(message),portable(info.family=="portable-wgsl"){}
+};
+Json check(const origami::webgpu::PlanInfo& info,const char* phase,demo::App& app,const origami::webgpu::Gemm& g,Buffer& a,Buffer& b,Buffer& c,Buffer& scratch){
     struct Slice {uint32_t row,col,count;};std::vector<Slice> slices;uint32_t seed=0x56555249;
     auto next=[&](){seed=1664525u*seed+1013904223u;return seed;};unsigned count=std::min(32u,g.m);uint64_t bytes=0;
     for(unsigned i=0;i<64;i++){uint32_t row=i==0?0:i==1?g.m-count:next()%(g.m-count+1),col=i==0?0:i==1?g.n-1:next()%g.n;slices.push_back({row,col,count});bytes+=4*count;}
@@ -103,13 +108,20 @@ Json check(demo::App& app,const origami::webgpu::Gemm& g,Buffer& a,Buffer& b,Buf
         auto row=s.row+i;double ar=int(row%17)-8,as=int(row%11)-5,bc=int(s.col%13)-6,bs=int(s.col%19)-9;
         double expected=(ar*bc*sums[0]+ar*bs*sums[1]+as*bc*sums[2]+as*bs*sums[3])/4096.0;float actual;std::memcpy(&actual,result.data()+destination,4);destination+=4;
         double error=std::abs(actual-expected);maximum_abs=std::max(maximum_abs,error);maximum_relative=std::max(maximum_relative,error/std::max(1.0,std::abs(expected)));
-        demo::expect(std::isfinite(actual)&&error<=0.01+0.001*std::abs(expected),"benchmark CPU sample mismatch");++checked;
+        if(!std::isfinite(actual)||error>0.01+0.001*std::abs(expected)){
+            throw SampleMismatch(info,"benchmark CPU sample mismatch "+std::string(phase)+" timing, "+info.kernel+
+                " "+std::to_string(g.m)+"x"+std::to_string(g.n)+"x"+std::to_string(g.k)+
+                " groups="+std::to_string(info.groups)+" split="+std::to_string(info.split_tiles)+
+                " C["+std::to_string(row)+","+std::to_string(s.col)+"] expected "+std::to_string(expected)+
+                " got "+std::to_string(actual));
+        }
+        ++checked;
     }
     return Json::Object{{"checked_elements",checked},{"guards_ok",true},{"max_absolute_error",maximum_abs},{"max_scaled_error",maximum_relative}};
 }
-Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& context,Timer& timer,const Json& r){
+Json trial(demo::App& app,Initializer& init,origami::webgpu::Context& context,Timer& timer,const Json& r,bool direct){
     auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";origami::webgpu::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?origami::webgpu::Orientation::TN:origami::webgpu::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
-    auto begin=Clock::now();auto plan=context.prepare(g,{r.integer("workspace_limit",33554432),false});double prepare_us=us(Clock::now()-begin);auto info=plan.info();
+    auto begin=Clock::now();auto plan=context.prepare(g,{r.integer("workspace_limit",33554432),false,direct});double prepare_us=us(Clock::now()-begin);auto info=plan.info();
     uint64_t required=info.a_bytes+info.b_bytes+info.c_bytes+std::max<uint64_t>(4,info.workspace_bytes)+2048;
     if(required>r.integer("memory_limit",uint64_t(3.5*1024*1024*1024)))return Json::Object{{"status","excluded"},{"reason","single-bank memory budget"},{"required_bytes",required}};
     auto usage=WGPUBufferUsage_Storage|WGPUBufferUsage_CopySrc|WGPUBufferUsage_CopyDst;
@@ -119,7 +131,7 @@ Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& contex
     auto invocation=plan.bind({a.view(),b.view(),c.view(),scratch.view()});
     auto measure=[&](unsigned count){return timer.measure(&invocation,count,host);};
     measure(1);
-    auto before=check(app,g,a,b,c,scratch);
+    auto before=check(info,"before",app,g,a,b,c,scratch);
     const auto maximum=r.integer("max_repetitions",4096),rounds=r.integer("samples",7);
     demo::expect(rounds>=3&&rounds<=31&&maximum>=1&&maximum<=262144,"invalid benchmark protocol");
     const auto initial=bench::calibrate(measure,unsigned(maximum),r.integer("target_us",20000));
@@ -142,8 +154,22 @@ Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& contex
     };
     const auto repetitions=bench::collect(measure,initial,unsigned(maximum),unsigned(rounds),
                                           r.integer("minimum_total_us",0)*1000ULL,reset,append);
-    init.fill(c,g,2);measure(1);auto after=check(app,g,a,b,c,scratch);
+    init.fill(c,g,2);measure(1);auto after=check(info,"after",app,g,a,b,c,scratch);
     return Json::Object{{"status","measured"},{"kernel",info.kernel},{"family",info.family},{"tile_m",info.tile_m},{"tile_n",info.tile_n},{"depth_u",info.depth_u},{"groups",info.groups},{"split_tiles",info.split_tiles},{"workspace_bytes",info.workspace_bytes},{"allocated_bytes",required},{"extrapolated_profile",info.extrapolated_profile},{"prepare_us",prepare_us},{"repetitions",repetitions},{"samples_us",samples},{"timing",host?"host":"gpu"},{host?"measured_host_ns":"measured_gpu_ns",measured_ns},{"window_ns",raw},{"timestamp_ticks_ns",ticks},{"host_batch_us_per_invocation",host_samples},{"correctness_before",before},{"correctness_after",after}};
+}
+Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& context,Timer& timer,const Json& r){
+    try{return trial(app,init,context,timer,r,false);}
+    catch(const SampleMismatch& first){
+        if(!first.portable)throw;
+        // Discard all timings and buffers from the failed trial.
+        try{
+            auto result=trial(app,init,context,timer,r,true);
+            result["fallback_reason"]=first.what();
+            return result;
+        }catch(const SampleMismatch& second){
+            throw std::runtime_error(std::string(first.what())+" / direct retry failed: "+second.what());
+        }
+    }
 }
 std::string exchange(const std::string& line){
     static std::unique_ptr<demo::App> app;static std::unique_ptr<Initializer> init;static std::unique_ptr<origami::webgpu::Context> context;static std::unique_ptr<Timer> timer;

@@ -4,10 +4,10 @@
 #include <cmath>
 
 namespace origami::webgpu::detail {
-inline void portable_geometry(origami_layouts::Kernel& k) {
+inline void portable_geometry(origami_layouts::Kernel& k,bool direct=false) {
     k.threads = k.tm*k.tn/16;
-    k.shared = (k.tm+k.tn)*16*sizeof(float);
-    k.id = "portable_" + k.id;
+    k.shared = direct ? 0 : (k.tm+k.tn)*16*sizeof(float);
+    k.id = (direct ? "portable_direct_" : "portable_") + k.id;
 }
 
 // Reuse the core partition and scratch calculations. A single 16-wide

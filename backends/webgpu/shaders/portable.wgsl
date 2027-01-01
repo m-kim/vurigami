@@ -74,3 +74,58 @@ fn main(@builtin(workgroup_id) group:vec3<u32>, @builtin(local_invocation_index)
         begin = tile*steps+hi;
     }
 }
+
+// Independent whole-tile path. Each invocation reads its own inputs and
+// writes the final result without workgroup barriers or a reduction pass.
+fn store4(i:u32, v:vec4<f32>) {
+    c[i]=v.x; c[i+1u]=v.y; c[i+2u]=v.z; c[i+3u]=v.w;
+}
+
+@compute @workgroup_size(THREADS)
+fn direct(@builtin(workgroup_id) group:vec3<u32>, @builtin(local_invocation_index) lane:u32) {
+    let row = group.x/(p.N/TN)*TM + lane/(TN/4u)*4u;
+    let col = group.x%(p.N/TN)*TN + lane%(TN/4u)*4u;
+    var x0=vec4<f32>(0.0);
+    var x1=vec4<f32>(0.0);
+    var x2=vec4<f32>(0.0);
+    var x3=vec4<f32>(0.0);
+    for (var q=0u; q<p.K; q+=2u) {
+        var u:vec4<f32>; var v:vec4<f32>; var s:vec4<f32>; var t:vec4<f32>;
+        if (TRANSPOSE) {
+            let i=(q*p.lda+row)/2u;
+            let j=(q*p.ldb+col)/2u;
+            let ii=i+p.lda/2u;
+            let jj=j+p.ldb/2u;
+            u=vec4<f32>(unpack2x16float(a[i]),unpack2x16float(a[i+1u]));
+            v=vec4<f32>(unpack2x16float(b[j]),unpack2x16float(b[j+1u]));
+            s=vec4<f32>(unpack2x16float(a[ii]),unpack2x16float(a[ii+1u]));
+            t=vec4<f32>(unpack2x16float(b[jj]),unpack2x16float(b[jj+1u]));
+        } else {
+            let i=(row*p.lda+q)/2u;
+            let j=(col*p.ldb+q)/2u;
+            let da=p.lda/2u;
+            let db=p.ldb/2u;
+            let a0=unpack2x16float(a[i]);
+            let a1=unpack2x16float(a[i+da]);
+            let a2=unpack2x16float(a[i+2u*da]);
+            let a3=unpack2x16float(a[i+3u*da]);
+            let b0=unpack2x16float(b[j]);
+            let b1=unpack2x16float(b[j+db]);
+            let b2=unpack2x16float(b[j+2u*db]);
+            let b3=unpack2x16float(b[j+3u*db]);
+            u=vec4<f32>(a0.x,a1.x,a2.x,a3.x);
+            v=vec4<f32>(b0.x,b1.x,b2.x,b3.x);
+            s=vec4<f32>(a0.y,a1.y,a2.y,a3.y);
+            t=vec4<f32>(b0.y,b1.y,b2.y,b3.y);
+        }
+        x0=(x0+u.x*v)+s.x*t;
+        x1=(x1+u.y*v)+s.y*t;
+        x2=(x2+u.z*v)+s.z*t;
+        x3=(x3+u.w*v)+s.w*t;
+    }
+    let out=row*p.ldc+col;
+    store4(out,x0);
+    store4(out+p.ldc,x1);
+    store4(out+2u*p.ldc,x2);
+    store4(out+3u*p.ldc,x3);
+}

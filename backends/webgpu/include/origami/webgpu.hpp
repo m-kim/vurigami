@@ -20,7 +20,12 @@ struct Capabilities {
 };
 Capabilities query(WGPUAdapter adapter);
 struct AttachInfo { WGPUAdapter adapter=nullptr; WGPUDevice device=nullptr; bool allow_extrapolated_profile=false; };
-struct PrepareOptions { uint64_t workspace_limit=32ULL*1024*1024; bool warm_cache=false; };
+struct PrepareOptions {
+    uint64_t workspace_limit=32ULL*1024*1024;
+    bool warm_cache=false;
+    // On portable devices use independent whole tiles without shared memory.
+    bool portable_direct=false;
+};
 struct PlanInfo { std::string kernel,family; uint32_t tile_m=0,tile_n=0,depth_u=0,groups=0,split_tiles=0; uint64_t workspace_bytes=0,a_bytes=0,b_bytes=0,c_bytes=0; bool extrapolated_profile=false; };
 namespace detail { struct Context; struct Plan; struct Invocation; struct Access; }
 class Invocation {

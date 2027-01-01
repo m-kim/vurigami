@@ -64,7 +64,7 @@ struct Context {
         if(layout)wgpuPipelineLayoutRelease(layout);
         if(descriptors)wgpuBindGroupLayoutRelease(descriptors);
     }
-    WGPUComputePipeline pipeline(const origami_layouts::Kernel* kernel,bool tn){
+    WGPUComputePipeline pipeline(const origami_layouts::Kernel* kernel,bool tn,bool direct=false){
         std::string id=kernel?kernel->id:"reduce",source;
         if(kernel && !caps.subgroup_matrix){
             source="const TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+
@@ -76,7 +76,7 @@ struct Context {
         WGPUShaderSourceWGSL wgsl=WGPU_SHADER_SOURCE_WGSL_INIT;wgsl.code=text(source);
         WGPUShaderModuleDescriptor mi=WGPU_SHADER_MODULE_DESCRIPTOR_INIT;mi.nextInChain=&wgsl.chain;mi.label=text(id);
         auto module=wgpuDeviceCreateShaderModule(attach.device,&mi);gpu(module,"create shader module");
-        WGPUComputePipelineDescriptor ci=WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;ci.layout=layout;ci.label=text(id);ci.compute.module=module;ci.compute.entryPoint={"main",4};
+        WGPUComputePipelineDescriptor ci=WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;ci.layout=layout;ci.label=text(id);ci.compute.module=module;ci.compute.entryPoint=direct?WGPUStringView{"direct",6}:WGPUStringView{"main",4};
         auto result=wgpuDeviceCreateComputePipeline(attach.device,&ci);wgpuShaderModuleRelease(module);gpu(result,"create compute pipeline");return result;
     }
 };
@@ -108,9 +108,10 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->dummy=wgpuDeviceCreateBuffer(attach.device,&bi);gpu(impl_->dummy,"create unused scratch buffer");
     impl_->reduction=impl_->pipeline(nullptr,true);
 }
-Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const Gemm& g,const origami_layouts::Plan& choice){
+Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const Gemm& g,const origami_layouts::Plan& choice,bool direct){
     require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
-    if(!ctx->caps.subgroup_matrix)portable_geometry(k);
+    if(direct)require(!ctx->caps.subgroup_matrix && choice.groups==choice.tiles,"direct requires whole portable tiles");
+    if(!ctx->caps.subgroup_matrix)portable_geometry(k,direct);
     bool tn=g.orientation==Orientation::TN;auto a=2ULL*(tn?g.m:g.k)*g.lda,b=2ULL*(tn?g.n:g.k)*g.ldb,c=4ULL*g.n*g.ldc;
     if(a>l.maxStorageBufferBindingSize||b>l.maxStorageBufferBindingSize||c>l.maxStorageBufferBindingSize||choice.workspace>l.maxStorageBufferBindingSize||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||choice.groups>l.maxComputeWorkgroupsPerDimension||(choice.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))
         throw Error(Status::unsupported_operation,"no legal kernel within enabled WebGPU limits");
@@ -118,7 +119,7 @@ Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const G
     p->info={k.id,ctx->caps.family,k.tm,k.tn,k.depth_u,choice.groups,choice.split_tiles,choice.workspace,a,b,c,!tn||ctx->caps.family!="nvidia-sm75-10de-1f15"};
     std::lock_guard<std::mutex> lock(ctx->mutex);auto found=ctx->pipelines.find(k.id);
     if(found==ctx->pipelines.end()){
-        auto pipeline=ctx->pipeline(&k,tn);
+        auto pipeline=ctx->pipeline(&k,tn,direct);
         try{found=ctx->pipelines.emplace(k.id,pipeline).first;}catch(...){wgpuComputePipelineRelease(pipeline);throw;}
     }
     p->pipeline=found->second;return origami::webgpu::Plan(p);
@@ -127,17 +128,19 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     require(impl_!=nullptr,"empty context");validate(g);bool tn=g.orientation==Orientation::TN;
     origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT};
     const bool matrix=impl_->caps.subgroup_matrix;
+    const bool direct=!matrix && options.portable_direct;
     auto candidates=matrix?origami_layouts::enumerate(problem):detail::portable_plans(problem);const auto& l=impl_->limits;
     const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
     for(const auto& p:candidates){
         auto k=p.kernel;
-        if(!matrix)detail::portable_geometry(k);
+        if(direct && p.groups!=p.tiles)continue;
+        if(!matrix)detail::portable_geometry(k,direct);
         if(p.workspace>options.workspace_limit||p.workspace>l.maxStorageBufferBindingSize||p.groups>l.maxComputeWorkgroupsPerDimension||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||(p.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))continue;
         double score=matrix?origami_layouts::score(problem,p,options.warm_cache):detail::portable_score(p,options.warm_cache);
         if(score<best_score||(score==best_score&&best&&p.id<best->id)){best=&p;best_score=score;}
     }
     if(!best)throw Error(Status::unsupported_operation,"no legal kernel within shape, workspace and enabled device limits");
-    return detail::Access::prepare_exact(*this,g,*best);
+    return detail::Access::prepare_exact(*this,g,*best,direct);
 }
 Plan::Plan(std::shared_ptr<detail::Plan> p):impl_(std::move(p)){}
 const PlanInfo& Plan::info()const{require(impl_!=nullptr,"empty plan");return impl_->info;}

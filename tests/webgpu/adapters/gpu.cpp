@@ -6,7 +6,7 @@ using test::Json;
 namespace {
 origami::webgpu::Gemm problem(const Json& g){auto o=g.text("orientation","TN")=="TN"?origami::webgpu::Orientation::TN:origami::webgpu::Orientation::NT;return {g.at("m").u32(),g.at("n").u32(),g.at("k").u32(),g.at("lda").u32(),g.at("ldb").u32(),g.at("ldc").u32(),o};}
 origami::webgpu::Plan prepare(origami::webgpu::Context& context,const origami::webgpu::Gemm& g,const Json& r){
-    if(r.flag("use_selector",false))return context.prepare(g,{r.integer("workspace_limit",33554432),false});
+    if(r.flag("use_selector",false))return context.prepare(g,{r.integer("workspace_limit",33554432),false,r.flag("portable_direct",false)});
     auto orientation=g.orientation==origami::webgpu::Orientation::TN?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT;
     auto catalog=origami_layouts::kernels(orientation);auto found=std::find_if(catalog.begin(),catalog.end(),[&](auto& k){return k.id==r.at("kernel").at("id").string();});demo::expect(found!=catalog.end(),"unknown kernel");auto index=size_t(found-catalog.begin());origami_layouts::Plan choice;
     if(g.orientation==origami::webgpu::Orientation::TN){origami_sk::Plan p;demo::expect(origami_sk::make_plan({g.n,g.m,g.k,g.ldb,g.lda,g.ldc},origami_sk::profile(),origami_sk::kernels()[index],r.at("plan").at("groups").u32(),p),"illegal forced plan");choice=origami_layouts::view_plan(p,orientation);}

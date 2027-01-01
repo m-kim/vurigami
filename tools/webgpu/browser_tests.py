@@ -34,6 +34,14 @@ def portable_requests():
                 expected=[(r%13-6)*(c%7-3)*dot for c in range(p['n']) for r in range(p['m'])]
                 yield dict(id=f'{orientation}/{m}x{n}',problem=p,use_selector=True,workspace_limit=0,
                            a_f16_bits=a,b_f16_bits=b,repeats=2),expected
+        # Snapdragon report. Exercise both pipelines on the same input.
+        p=numerical.problem(dict(id=orientation,m=192,n=32,depth_u=16),multiplier=1,k=576)
+        a,b=numerical.buffers(p,lambda r,q:numerical.h((r%3-q%7)/8),
+                               lambda c,q:numerical.h((c%5+q%11)/16))
+        expected=numerical.spec.dense_reference(p,a,b)
+        for direct in (False,True):
+            yield dict(id=f'{orientation}/192x32x576/direct={direct}',problem=p,use_selector=True,
+                       portable_direct=direct,workspace_limit=33554432,a_f16_bits=a,b_f16_bits=b,repeats=2),expected
         for budget in (0,33554432):
             p=numerical.problem(dict(id=orientation,m=32,n=32,depth_u=16),multiplier=1,k=1024)
             a,b=numerical.buffers(p,lambda r,q:numerical.h((r%3-q%7)/8),
@@ -123,9 +131,11 @@ def main():
                             report['gpu_cases']+=1;checked+=len(expected);seen.add(response['result']['kernel'])
                             if portable:
                                 assert response['result']['kernel'].startswith('portable_')
-                                assert bool(response['result']['split_tiles'])==bool(request_case['workspace_limit'])
+                                direct=request_case.get('portable_direct',False)
+                                assert response['result']['kernel'].startswith('portable_direct_')==direct
+                                assert bool(response['result']['split_tiles'])==(bool(request_case['workspace_limit']) and not direct)
                             print('PASS browser',request_case['id'],flush=True)
-                        assert len(seen)==(18 if portable else 46)
+                        assert len(seen)==(20 if portable else 46)
                         report.update(shader_configurations=len(seen),checked_output_elements=checked)
             report.update(status='PASS',seconds=round(time.monotonic()-started,3))
         except Exception as error:
