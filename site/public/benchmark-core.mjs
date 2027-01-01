@@ -47,7 +47,7 @@ export function summarizeRun(run, manifest) {
       run.benchmark.precision!==manifest.suite.precision) fail('Workload or build does not match this deployment');
   if (!Array.isArray(run.cases) || run.cases.length>casesFor(manifest.suite).length) fail('Invalid case count');
   const expected=new Map(casesFor(manifest.suite).map(c=>[c.id,c])), seen=new Set(), summaries=[];
-  const host=run.runtimeCapabilities?.result?.timestamp_query===false;
+  const host=run.timing==='host' || run.runtimeCapabilities?.result?.timestamp_query===false;
   for (const entry of run.cases) {
     const item=expected.get(entry.id);
     if (!item || seen.has(entry.id)) fail('Unknown or duplicate case');

@@ -31,7 +31,7 @@ function render(){
     let summary;try{summary=summarizeRun(run,manifest);}catch{}
     $('run-state').textContent=running?'Running':run.status;
     $('result-note').textContent=summary?.eligible?`Complete · ${summary.profile} profile · geometric mean ${summary.score.toFixed(3)} TFLOP/s. Self-reported WebGPU performance on this build.`:
-      run.status==='complete' && run.runtimeCapabilities?.result?.timestamp_query===false?'Complete · Host timing includes submission and completion overhead. Local results only.':
+      run.status==='complete' && (run.timing==='host'||run.runtimeCapabilities?.result?.timestamp_query===false)?'Complete · Host timing includes submission and completion overhead. Local results only.':
       run.visibilityInterrupted?'The tab became hidden during this run. Results are downloadable, but cannot be ranked.':
       run.status==='unsupported'?'This device cannot run the current kernel family. Download its capability report.':
       run.status==='stopped'?'Stopped between cases. Partial results are downloadable and are not ranked.':
@@ -92,11 +92,22 @@ $('run').onclick=async()=>{
       if(actual.status!=='ok')throw Error(actual.message||actual.status);
       if(actual.result.family==='portable-wgsl')run.benchmark.kernelFamily=manifest.suite.portableKernelFamily;
       if(actual.result.description&&!$('gpu').value)$('gpu').value=actual.result.description;
-      for(const [i,item] of casesFor(manifest.suite).entries()){
-        if(stop)break;
-        status(`${i+1}/${casesFor(manifest.suite).length}: ${item.problem.orientation} ${item.problem.m} × ${item.problem.n} × ${item.problem.k}. Preparing, checking and timing…`);
+      run.timing=actual.result.timestamp_query?'gpu':'host';
+      const items=casesFor(manifest.suite);
+      while(!stop && run.cases.length<items.length){
+        const i=run.cases.length,item=items[i];
+        status(`${i+1}/${items.length}: ${item.problem.orientation} ${item.problem.m} × ${item.problem.n} × ${item.problem.k}. Preparing, checking and timing…`);
         await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
-        const response=await call({id:item.id,op:'benchmark',problem:item.problem,...manifest.suite.protocol});
+        if(stop)break;
+        const response=await call({id:item.id,op:'benchmark',problem:item.problem,...manifest.suite.protocol,host_timing:run.timing==='host'});
+        if(response.status==='timer_unavailable' && run.timing==='gpu' && !stop){
+          run.timing='host';
+          run.timingFallback={caseId:item.id,reason:response.message};
+          run.cases=[];
+          $('capability').textContent='GPU timestamps repeatedly returned zero. Restarting with local host timing, including submission and completion overhead. These results cannot be ranked.';
+          render();
+          continue;
+        }
         run.cases.push({...item,response});render();
         if(response.status!=='ok')throw Error(response.message||response.status);
       }

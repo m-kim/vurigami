@@ -26,3 +26,10 @@ set_tests_properties(webgpu_conformance webgpu_protocol_and_oracles PROPERTIES L
 add_test(NAME webgpu_bootstrap COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/test_bootstrap.py")
 set_tests_properties(webgpu_bootstrap PROPERTIES LABELS "cpu;webgpu" TIMEOUT 30)
+
+add_executable(webgpu_timing_test timing.cpp)
+target_include_directories(webgpu_timing_test PRIVATE "${Vurigami_SOURCE_DIR}/tools/webgpu")
+target_link_libraries(webgpu_timing_test PRIVATE Origami::Core)
+vurigami_configure_target(webgpu_timing_test)
+add_test(NAME webgpu_timing COMMAND webgpu_timing_test)
+set_tests_properties(webgpu_timing PROPERTIES LABELS "cpu;webgpu" TIMEOUT 30)

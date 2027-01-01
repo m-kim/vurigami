@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "json.hpp"
+#include "timing.hpp"
 #include <array>
 #include <cmath>
 #include <limits>
@@ -67,9 +68,9 @@ std::vector<uint8_t> map(demo::App& app,Buffer& buffer){
 struct Timer {
     demo::App& app;WGPUQuerySet queries=nullptr;Buffer resolve,readback;std::array<uint64_t,4> last_ticks{};
     explicit Timer(demo::App& a):app(a),resolve(a,32,WGPUBufferUsage_QueryResolve|WGPUBufferUsage_CopySrc,false),readback(a,32,WGPUBufferUsage_MapRead|WGPUBufferUsage_CopyDst,false){if(!app.gpu_timestamps)return;WGPUQuerySetDescriptor d=WGPU_QUERY_SET_DESCRIPTOR_INIT;d.type=WGPUQueryType_Timestamp;d.count=4;queries=wgpuDeviceCreateQuerySet(app.device,&d);demo::expect(queries,"timestamp query set");}
-    std::pair<uint64_t,double> measure(const origami::webgpu::Invocation* invocation,unsigned repetitions){
+    std::pair<uint64_t,double> measure(const origami::webgpu::Invocation* invocation,unsigned repetitions,bool host=false){
         auto begin=Clock::now();auto encoder=wgpuDeviceCreateCommandEncoder(app.device,nullptr);
-        if(!queries){
+        if(host || !queries){
             if(invocation)for(unsigned i=0;i<repetitions;i++)invocation->record(encoder);
             // Mapping a buffer written by this submission waits for completion.
             wgpuCommandEncoderClearBuffer(encoder,readback.value,0,readback.bytes);
@@ -114,28 +115,35 @@ Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& contex
     auto usage=WGPUBufferUsage_Storage|WGPUBufferUsage_CopySrc|WGPUBufferUsage_CopyDst;
     Buffer a(app,info.a_bytes,usage),b(app,info.b_bytes,usage),c(app,info.c_bytes,usage),scratch(app,info.workspace_bytes,usage);
     init.fill(a,g,0);init.fill(b,g,1);init.fill(c,g,2);init.fill(scratch,g,3);
-    auto invocation=plan.bind({a.view(),b.view(),c.view(),scratch.view()});timer.measure(&invocation,1);auto before=check(app,g,a,b,c,scratch);
-    auto pilot=timer.measure(&invocation,1);double per_us=pilot.first/1000.0;
-    unsigned maximum=unsigned(r.integer("max_repetitions",4096)),repetitions=per_us>0?unsigned(std::ceil(r.integer("target_us",20000)/per_us)):maximum;repetitions=std::clamp(repetitions,1u,maximum);
-    auto calibration=timer.measure(&invocation,repetitions);if(calibration.first){double each=calibration.first/(1000.0*repetitions);repetitions=std::clamp(unsigned(std::ceil(r.integer("target_us",20000)/each)),1u,maximum);}
-    Json::Array samples,host_samples,raw,ticks;unsigned rounds=unsigned(r.integer("samples",7));demo::expect(rounds>=3&&rounds<=31&&maximum>=1&&maximum<=262144,"invalid benchmark protocol");
-    uint64_t measured_ns=0,minimum_ns=r.integer("minimum_total_us",0)*1000ULL;
-    for(unsigned round=0;round<rounds||measured_ns<minimum_ns;round++){
-        demo::expect(round<64,"minimum duration not reached within 64 batches");
-        auto t=timer.measure(&invocation,repetitions);
+    const bool host=!app.gpu_timestamps || r.flag("host_timing",false);
+    auto invocation=plan.bind({a.view(),b.view(),c.view(),scratch.view()});
+    auto measure=[&](unsigned count){return timer.measure(&invocation,count,host);};
+    measure(1);
+    auto before=check(app,g,a,b,c,scratch);
+    const auto maximum=r.integer("max_repetitions",4096),rounds=r.integer("samples",7);
+    demo::expect(rounds>=3&&rounds<=31&&maximum>=1&&maximum<=262144,"invalid benchmark protocol");
+    const auto initial=bench::calibrate(measure,unsigned(maximum),r.integer("target_us",20000));
+    Json::Array samples,host_samples,raw,ticks;
+    uint64_t measured_ns=0;
+    auto reset=[&]{
+        measured_ns=0;
+        samples.clear();host_samples.clear();raw.clear();ticks.clear();
+    };
+    auto append=[&](auto t,unsigned count){
         measured_ns+=t.first;
-        demo::expect(t.first>0,"measurement window rounded to zero");
         raw.emplace_back(t.first);
-        if(app.gpu_timestamps){
+        if(!host){
             Json::Array stamps;
             for(auto tick:timer.last_ticks)stamps.emplace_back(tick);
             ticks.emplace_back(stamps);
         }
-        samples.emplace_back(t.first/(1000.0*repetitions));
-        host_samples.emplace_back(t.second/repetitions);
-    }
-    init.fill(c,g,2);timer.measure(&invocation,1);auto after=check(app,g,a,b,c,scratch);
-    return Json::Object{{"status","measured"},{"kernel",info.kernel},{"family",info.family},{"tile_m",info.tile_m},{"tile_n",info.tile_n},{"depth_u",info.depth_u},{"groups",info.groups},{"split_tiles",info.split_tiles},{"workspace_bytes",info.workspace_bytes},{"allocated_bytes",required},{"extrapolated_profile",info.extrapolated_profile},{"prepare_us",prepare_us},{"repetitions",repetitions},{"samples_us",samples},{"timing",app.gpu_timestamps?"gpu":"host"},{app.gpu_timestamps?"measured_gpu_ns":"measured_host_ns",measured_ns},{"window_ns",raw},{"timestamp_ticks_ns",ticks},{"host_batch_us_per_invocation",host_samples},{"correctness_before",before},{"correctness_after",after}};
+        samples.emplace_back(t.first/(1000.0*count));
+        host_samples.emplace_back(t.second/count);
+    };
+    const auto repetitions=bench::collect(measure,initial,unsigned(maximum),unsigned(rounds),
+                                          r.integer("minimum_total_us",0)*1000ULL,reset,append);
+    init.fill(c,g,2);measure(1);auto after=check(app,g,a,b,c,scratch);
+    return Json::Object{{"status","measured"},{"kernel",info.kernel},{"family",info.family},{"tile_m",info.tile_m},{"tile_n",info.tile_n},{"depth_u",info.depth_u},{"groups",info.groups},{"split_tiles",info.split_tiles},{"workspace_bytes",info.workspace_bytes},{"allocated_bytes",required},{"extrapolated_profile",info.extrapolated_profile},{"prepare_us",prepare_us},{"repetitions",repetitions},{"samples_us",samples},{"timing",host?"host":"gpu"},{host?"measured_host_ns":"measured_gpu_ns",measured_ns},{"window_ns",raw},{"timestamp_ticks_ns",ticks},{"host_batch_us_per_invocation",host_samples},{"correctness_before",before},{"correctness_after",after}};
 }
 std::string exchange(const std::string& line){
     static std::unique_ptr<demo::App> app;static std::unique_ptr<Initializer> init;static std::unique_ptr<origami::webgpu::Context> context;static std::unique_ptr<Timer> timer;
@@ -147,6 +155,8 @@ std::string exchange(const std::string& line){
             Json::Array overhead;for(unsigned i=0;i<7;i++)overhead.emplace_back(timer->measure(nullptr,0).first);
             response["result"]=Json::Object{{"family",origami::webgpu::query(app->adapter).family},{"vendor_id",info.vendorID},{"device_id",info.deviceID},{"description",string(info.description)},{"device",string(info.device)},{"max_buffer_size",app->limits.maxBufferSize},{"max_storage_buffer_binding_size",app->limits.maxStorageBufferBindingSize},{"workgroup_storage",app->limits.maxComputeWorkgroupStorageSize},{"timestamp_query",app->gpu_timestamps},{"empty_window_ns",overhead}};wgpuAdapterInfoFreeMembers(info);
         }else {demo::expect(r.at("op").string()=="benchmark","unsupported benchmark op");response["result"]=benchmark(*app,*init,*context,*timer,r);}
+    }catch(const bench::TimerResolutionError& e){
+        response["status"]="timer_unavailable";response["message"]=e.what();
     }catch(const origami::webgpu::Error& e){response["status"]=e.status==origami::webgpu::Status::unsupported_operation?"unsupported_operation":e.status==origami::webgpu::Status::unsupported_device?"unsupported_device":"webgpu_error";response["message"]=e.what();}
     catch(const std::exception& e){response["status"]="benchmark_error";response["message"]=e.what();}
     return response.dump();

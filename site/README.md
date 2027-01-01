@@ -9,7 +9,10 @@ The C++ runtime selects portable tiled WGSL or subgroup matrices. Both use the
 same inputs and correctness checks. GPU timestamp results have separate
 leaderboards by kernel family. When timestamp queries are unavailable the site
 measures host time through GPU completion, including submission and readback
-overhead. These runs are downloadable and ineligible for ranking.
+overhead. The runner retries zero-duration batches and discards previous
+samples if it changes the repetition count. If GPU timestamps remain at zero,
+the site restarts the entire suite with host timing. Host-timed runs are
+downloadable and ineligible for ranking.
 
 ## Build and preview
 
