@@ -7,9 +7,13 @@ header, Vulkan command buffer or Vulkan SPIR-V is part of this port.
 ## Kernel selection
 
 Call `query(adapter)` before creating the device. When `subgroup_matrix` is true,
-the adapter exposes fixed 32-lane subgroups and 16×16×16 FP16 → FP32 matrices.
+the adapter supports 16×16×16 FP16 → FP32 matrices with 32-lane subgroups.
 Enable `ShaderF16`, `Subgroups` and `ChromiumExperimentalSubgroupMatrix` together
-to use that path. Larger matrix tiles need increased device limits. Unknown
+to use that path. When `requires_subgroup_size_control` is true, also enable
+`SubgroupSizeControl`. The matrix shader then requests `@subgroup_size(32)`.
+The adapter and the selected matrix configuration must both support that size.
+The benchmark reports the selection reason in its runtime capabilities.
+Larger matrix tiles need increased device limits. Unknown
 adapter IDs require `AttachInfo.allow_extrapolated_profile=true` for this SM75
 profile. NT matrix plans always carry the extrapolated flag.
 

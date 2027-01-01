@@ -56,6 +56,10 @@ async function probe(){
   if(adapter){
     const info=adapter.info||{};
     report.adapter=Object.fromEntries(['vendor','architecture','device','description','subgroupMinSize','subgroupMaxSize','isFallbackAdapter'].map(k=>[k,info[k]??null]));
+    report.matrixConfigs=Array.from(info.subgroupMatrixConfigs??[],c=>({
+      M:c.M,N:c.N,K:c.K,componentType:c.componentType,resultComponentType:c.resultComponentType,
+      minSubgroupSize:c.minSubgroupSize,maxSubgroupSize:c.maxSubgroupSize
+    }));
     report.features=[...adapter.features].sort();report.limits={};
     for(const k of ['maxBufferSize','maxStorageBufferBindingSize','maxComputeWorkgroupStorageSize','maxComputeInvocationsPerWorkgroup','maxComputeWorkgroupSizeX'])report.limits[k]=adapter.limits[k];
   }
@@ -100,6 +104,9 @@ $('run').onclick=async()=>{
       status('Validating the device and checking timing support…');const actual=await call({op:'capabilities',allow_host_timing:true});run.runtimeCapabilities=actual;
       if(actual.status!=='ok')throw Error(actual.message||actual.status);
       if(actual.result.family==='portable-wgsl')run.benchmark.kernelFamily=manifest.suite.portableKernelFamily;
+      const path=actual.result.subgroup_matrix?'Experimental subgroup matrix':'Portable WGSL';
+      $('capability').textContent=`${path} · ${actual.result.selection_reason}. ${actual.result.timestamp_query?'GPU timing available.':'Host timing includes browser overhead.'}`;
+      $('capability-details').textContent=JSON.stringify({...capabilities,runtime:actual.result},null,2);
       if(actual.result.description&&!$('gpu').value)$('gpu').value=actual.result.description;
       run.timing=actual.result.timestamp_query?'gpu':'host';
       const items=casesFor(manifest.suite);

@@ -17,6 +17,8 @@ struct Capabilities {
     uint32_t vendor_id=0,device_id=0,subgroup_size=0;
     // True when the adapter supports the 16x16x16 FP16 to FP32 matrix path.
     bool subgroup_matrix=false;
+    // Request SubgroupSizeControl when the matrix kernel must pin 32 lanes.
+    bool requires_subgroup_size_control=false;
 };
 Capabilities query(WGPUAdapter adapter);
 struct AttachInfo { WGPUAdapter adapter=nullptr; WGPUDevice device=nullptr; bool allow_extrapolated_profile=false; };

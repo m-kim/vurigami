@@ -10,16 +10,31 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// The pinned Emdawn bridge copies M/N/K and types but omits the two
+// subgroup bounds. Read them from the same adapter and config index.
+EM_JS(int, origami_matrix_lanes, (WGPUAdapter adapter, size_t index, int fixed), {
+    if (typeof WebGPU === 'undefined') return -1;
+    const a = WebGPU.getJsObject(adapter);
+    if (!a) return -1;
+    const cfg = a.info.subgroupMatrixConfigs[index];
+    if (cfg.minSubgroupSize == null && cfg.maxSubgroupSize == null) return fixed;
+    return +(cfg.minSubgroupSize <= 32 && cfg.maxSubgroupSize >= 32);
+});
+#endif
 namespace origami::webgpu {
 namespace {
 void require(bool x,const char* text){if(!x)throw Error(Status::invalid_argument,text);}
 void gpu(bool x,const char* text){if(!x)throw Error(Status::webgpu_error,text);}
 WGPUStringView text(const std::string& s){return {s.data(),s.size()};}
-void portable(Capabilities& c){
+Capabilities portable(Capabilities& c,const char* reason){
     c.supported=true;
     c.subgroup_matrix=false;
     c.family="portable-wgsl";
-    c.reason="portable tiled FP32 with packed FP16 inputs";
+    c.requires_subgroup_size_control=false;
+    c.reason=reason;
+    return c;
 }
 void validate(const Gemm& g){
     require(g.orientation==Orientation::TN||g.orientation==Orientation::NT,"unknown orientation");
@@ -35,21 +50,43 @@ Capabilities query(WGPUAdapter adapter){
     WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;
     gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query adapter info");
     c.vendor_id=info.vendorID;c.device_id=info.deviceID;c.subgroup_size=info.subgroupMaxSize;
-    bool subgroup=info.subgroupMinSize==32&&info.subgroupMaxSize==32;
+    const bool fixed=info.subgroupMinSize==32 && info.subgroupMaxSize==32;
+    const bool includes32=info.subgroupMinSize>0 && info.subgroupMinSize<=32 && info.subgroupMaxSize>=32;
     wgpuAdapterInfoFreeMembers(info);
     c.family=c.vendor_id==0x10de&&c.device_id==0x1f15?"nvidia-sm75-10de-1f15":"unvalidated-sm75-transfer";
-    for(auto feature:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
-        if(!wgpuAdapterHasFeature(adapter,feature)){portable(c);return c;}
-    if(!subgroup){portable(c);return c;}
+    if(!wgpuAdapterHasFeature(adapter,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix))
+        return portable(c,"Adapter does not expose chromium-experimental-subgroup-matrix");
+    if(!wgpuAdapterHasFeature(adapter,WGPUFeatureName_ShaderF16))return portable(c,"Missing shader-f16");
+    if(!wgpuAdapterHasFeature(adapter,WGPUFeatureName_Subgroups))return portable(c,"Missing subgroups");
+    if(!includes32)return portable(c,"Adapter subgroup range excludes 32 lanes");
+    if(!fixed && !wgpuAdapterHasFeature(adapter,WGPUFeatureName_SubgroupSizeControl))
+        return portable(c,"Variable subgroup size requires subgroup-size-control");
     WGPUAdapterPropertiesSubgroupMatrixConfigs configs=WGPU_ADAPTER_PROPERTIES_SUBGROUP_MATRIX_CONFIGS_INIT;
     info=WGPU_ADAPTER_INFO_INIT;info.nextInChain=&configs.chain;
     gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query matrix configurations");
-    for(size_t i=0;i<configs.configCount;i++){const auto& s=configs.configs[i];
-        c.subgroup_matrix|=s.M==16&&s.N==16&&s.K==16&&s.componentType==WGPUSubgroupMatrixComponentType_F16&&s.resultComponentType==WGPUSubgroupMatrixComponentType_F32;
+    bool shape=false;
+    for(size_t i=0;i<configs.configCount;i++){
+        const auto& s=configs.configs[i];
+        if(s.M!=16 || s.N!=16 || s.K!=16 || s.componentType!=WGPUSubgroupMatrixComponentType_F16 ||
+           s.resultComponentType!=WGPUSubgroupMatrixComponentType_F32)continue;
+        shape=true;
+#ifdef __EMSCRIPTEN__
+        const int lanes=origami_matrix_lanes(adapter,i,fixed);
+        if(lanes>=0){
+            if(lanes){c.subgroup_matrix=true;break;}
+            continue;
+        }
+#endif
+        if((s.minSubgroupSize<=32 && s.maxSubgroupSize>=32) ||
+           (fixed && !s.minSubgroupSize && !s.maxSubgroupSize)){c.subgroup_matrix=true;break;}
     }
     wgpuAdapterInfoFreeMembers(info);
-    if(!c.subgroup_matrix)portable(c);
-    else {c.supported=true;c.reason="supported";}
+    if(!shape)return portable(c,"No 16x16x16 FP16 to FP32 matrix configuration");
+    if(!c.subgroup_matrix)return portable(c,"No confirmed 32-lane support for the 16x16x16 matrix configuration");
+    c.requires_subgroup_size_control=!fixed;
+    c.subgroup_size=32;
+    c.supported=true;
+    c.reason=fixed?"16x16x16 with fixed 32-lane subgroups":"16x16x16 with explicit 32-lane subgroups";
     return c;
 }
 namespace detail {
@@ -71,6 +108,10 @@ struct Context {
                    "u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+portable_wgsl;
         }else if(kernel){
             source="enable f16;enable chromium_experimental_subgroup_matrix;\nconst TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+"u;const TK:u32="+std::to_string(kernel->depth_u)+"u;const WM:u32="+std::to_string(kernel->wn)+"u;const WN:u32="+std::to_string(kernel->wm)+"u;const THREADS:u32="+std::to_string(kernel->threads)+"u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+gemm_wgsl;
+            if(caps.requires_subgroup_size_control){
+                source="enable subgroups;enable subgroup_size_control;\n"+source;
+                source.insert(source.find("@compute"),"@subgroup_size(32) ");
+            }
             source=specialize_gemm(std::move(source),kernel->tn,kernel->tm,kernel->depth_u,kernel->wn,kernel->wm,!tn);
         }else source=reduce_wgsl;
         WGPUShaderSourceWGSL wgsl=WGPU_SHADER_SOURCE_WGSL_INIT;wgsl.code=text(source);
@@ -91,7 +132,9 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
     if(impl_->caps.subgroup_matrix){
         for(auto f:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
-            if(!wgpuDeviceHasFeature(attach.device,f)){portable(impl_->caps);break;}
+            if(!wgpuDeviceHasFeature(attach.device,f)){portable(impl_->caps,"Device missing required matrix features");break;}
+        if(impl_->caps.requires_subgroup_size_control && !wgpuDeviceHasFeature(attach.device,WGPUFeatureName_SubgroupSizeControl))
+            portable(impl_->caps,"Device missing subgroup-size-control");
     }
     require(!impl_->caps.subgroup_matrix||attach.allow_extrapolated_profile||impl_->caps.family=="nvidia-sm75-10de-1f15","unknown device requires explicit permission to use the extrapolated SM75 profile");
     gpu(wgpuDeviceGetLimits(attach.device,&impl_->limits)==WGPUStatus_Success,"query enabled device limits");

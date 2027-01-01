@@ -33,6 +33,27 @@ class ProtocolTests(unittest.TestCase):
         result=subprocess.run([ADAPTER],input=''.join(line+'\n' for line in lines),capture_output=True,text=True,timeout=20)
         self.assertEqual(result.returncode,0,result.stderr)
         return [json.loads(x) for x in result.stdout.splitlines()]
+    def test_matrix_subgroup_control(self):
+        cases=[
+            ({}, {}, True),
+            ({'size_control':False}, {}, False),
+            ({}, {'size_control':False}, False),
+            ({'matrix_min':64,'matrix_max':64}, {}, False),
+            ({'matrix_m':8}, {}, False),
+            ({'subgroup_min':64}, {}, False),
+        ]
+        requests=[]
+        for i,(caps,enabled,_) in enumerate(cases):
+            request=dict(protocol=1,id=i,op='record',problem=dict(m=192,n=32,k=576,orientation='TN'),
+                         environment=dict(caps=dict({'subgroup_min':32,'subgroup_size':64},**caps),enabled=enabled))
+            requests.append(json.dumps(request))
+        responses=self.exchange(requests)
+        self.assertEqual(len(responses),len(cases))
+        for response,(_,_,matrix) in zip(responses,cases):
+            self.assertEqual(response['status'],'ok',response)
+            self.assertEqual(response['result']['plan']['kernel'].startswith('portable_'),not matrix)
+            self.assertEqual(response['audit']['live'],0)
+
     def test_portable_stream_k(self):
         for orientation in ['TN','NT']:
             for budget in [0,33554432]:

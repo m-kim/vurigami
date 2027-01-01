@@ -179,7 +179,8 @@ std::string exchange(const std::string& line){
         if(r.at("op").string()=="capabilities"){
             WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;demo::expect(wgpuAdapterGetInfo(app->adapter,&info)==WGPUStatus_Success,"adapter info");auto string=[](WGPUStringView s){return s.data?std::string(s.data,s.length):std::string();};
             Json::Array overhead;for(unsigned i=0;i<7;i++)overhead.emplace_back(timer->measure(nullptr,0).first);
-            response["result"]=Json::Object{{"family",origami::webgpu::query(app->adapter).family},{"vendor_id",info.vendorID},{"device_id",info.deviceID},{"description",string(info.description)},{"device",string(info.device)},{"max_buffer_size",app->limits.maxBufferSize},{"max_storage_buffer_binding_size",app->limits.maxStorageBufferBindingSize},{"workgroup_storage",app->limits.maxComputeWorkgroupStorageSize},{"timestamp_query",app->gpu_timestamps},{"empty_window_ns",overhead}};wgpuAdapterInfoFreeMembers(info);
+            const auto caps=origami::webgpu::query(app->adapter);
+            response["result"]=Json::Object{{"family",caps.family},{"selection_reason",caps.reason},{"subgroup_matrix",caps.subgroup_matrix},{"requires_subgroup_size_control",caps.requires_subgroup_size_control},{"vendor_id",info.vendorID},{"device_id",info.deviceID},{"description",string(info.description)},{"device",string(info.device)},{"max_buffer_size",app->limits.maxBufferSize},{"max_storage_buffer_binding_size",app->limits.maxStorageBufferBindingSize},{"workgroup_storage",app->limits.maxComputeWorkgroupStorageSize},{"timestamp_query",app->gpu_timestamps},{"empty_window_ns",overhead}};wgpuAdapterInfoFreeMembers(info);
         }else {demo::expect(r.at("op").string()=="benchmark","unsupported benchmark op");response["result"]=benchmark(*app,*init,*context,*timer,r);}
     }catch(const bench::TimerResolutionError& e){
         response["status"]="timer_unavailable";response["message"]=e.what();

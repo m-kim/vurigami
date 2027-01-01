@@ -56,6 +56,7 @@ struct App {
         WGPULimits requested=WGPU_LIMITS_INIT;requested.maxComputeWorkgroupStorageSize=available.maxComputeWorkgroupStorageSize;requested.maxComputeInvocationsPerWorkgroup=available.maxComputeInvocationsPerWorkgroup;requested.maxComputeWorkgroupSizeX=available.maxComputeWorkgroupSizeX;requested.maxStorageBufferBindingSize=std::min<uint64_t>(available.maxStorageBufferBindingSize,buffer_limit);requested.maxBufferSize=std::min<uint64_t>(available.maxBufferSize,buffer_limit);
         std::vector<WGPUFeatureName> features;
         if(caps.subgroup_matrix)features={WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix};
+        if(caps.requires_subgroup_size_control)features.push_back(WGPUFeatureName_SubgroupSizeControl);
         gpu_timestamps=timestamps && wgpuAdapterHasFeature(adapter,WGPUFeatureName_TimestampQuery);
         expect(!timestamps || gpu_timestamps || allow_host_timing,"timestamp-query unavailable");
         if(gpu_timestamps)features.push_back(WGPUFeatureName_TimestampQuery);
