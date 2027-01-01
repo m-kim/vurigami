@@ -18,7 +18,7 @@ WebGPU features. See [WebGPU selection and limits](backends/webgpu/README.md).
 
 The [browser benchmark site](site/README.md) runs a fixed ten-case GEMM suite
 through the existing C++/Wasm library, displays local results and downloads JSON.
-Its Cloudflare Worker can collect anonymous, self-reported runs in D1/R2. Current
+Its [Cloudflare Worker](site/CLOUDFLARE.md) stores opt-in runs in a dedicated D1 database. Current
 kernel requirements still apply; broader vendor/family support is incremental.
 
 ## Components

@@ -11,8 +11,7 @@ leaderboards by kernel family. When timestamp queries are unavailable the site
 measures host time through GPU completion, including submission and readback
 overhead. The runner retries zero-duration batches and discards previous
 samples if it changes the repetition count. If GPU timestamps remain at zero,
-the site restarts the entire suite with host timing. Host-timed runs are
-downloadable and ineligible for ranking.
+the site restarts the entire suite with host timing. Complete host-timed runs can be submitted to a separate, unranked view.
 
 ## Build and preview
 
@@ -96,75 +95,35 @@ Cloudflare credentials are required for this frontend deployment. Published
 files include the generated manifest, real Wasm/glue, notices and `.nojekyll`.
 Assets use relative paths, supporting project URLs such as `/vurigami/`.
 
-GitHub Pages supports local GPU runs and JSON downloads. It does not execute the
-Cloudflare Worker API, so public submission/leaderboard features remain disabled
-without a separately configured API. For the combined frontend and API on one
-origin, use the Cloudflare deployment below.
-
 ## Cloudflare deployment
 
-The GitHub repository contains the source, suite, tests and reproducible build
-instructions. Cloudflare Workers serves static assets and the API; D1 stores
-run/case summaries and R2 stores full result JSON. A plain deployment using
-`wrangler.jsonc` works without storage, with submissions disabled. No Cloudflare
-resource, GitHub repository or production deployment is created by packaging.
-
-For stored public results, create the resources in your Cloudflare account:
-
-```sh
-cd site
-npx wrangler d1 create vurigami-results
-npx wrangler r2 bucket create vurigami-results
-cp wrangler.production.example.jsonc wrangler.local.jsonc
-```
-
-Replace the D1 ID and public Turnstile site key in `wrangler.local.jsonc`.
-Configure a Turnstile widget for your deployed hostname. Choose an unused
-rate-limit namespace ID for this account (the example uses `2001`). Then:
-
-```sh
-npx wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.local.jsonc
-npx wrangler d1 migrations apply vurigami-results --remote --config wrangler.local.jsonc
-npx wrangler deploy --dry-run --config wrangler.local.jsonc
-npx wrangler deploy --config wrangler.local.jsonc
-```
-
-Set the Worker custom domain through Cloudflare, and keep that hostname allowed
-by Turnstile. Secret values belong in Cloudflare secrets, never source or public
-assets. `.dev.vars`, `wrangler.local.jsonc`, dependency directories and generated
-artifacts are ignored. Cloudflare documentation:
-[static assets](https://developers.cloudflare.com/workers/static-assets/),
-[D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/),
-[R2 Worker bindings](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/),
-[Turnstile verification](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
-
-The GitHub workflow builds and uploads the static site/Worker artifacts for
-review. After configuring your Cloudflare account, deploy those exact artifacts
-or run the same build in Workers Builds. Rebuilding changes the build fingerprint
-if sources or binaries change. Production deployment is deliberately separate
-from untrusted pull-request checks; this repository stores no deployment tokens.
+Follow [Cloudflare setup](CLOUDFLARE.md) to connect a dedicated Vurigami
+results Worker and D1 database to the static site. The Pages workflow publishes
+a matching `vurigami-cloudflare` artifact. No credentials enter the Pages build.
+With a blank `apiUrl` in `public/config.json` the browser uses the site origin.
+A static preview without an API still supports local measurements and downloads.
 
 ## API and data
 
 * `GET /api/config`: public enablement and public Turnstile site key.
-* `GET /api/leaderboard`: up to 100 self-reported runs in this exact build cohort.
-* `POST /api/submit`: `{run, turnstileToken}`. Requires same-origin submission,
+* `GET /api/leaderboard`: up to 100 runs for this build. Use `family` and `timing=gpu|host` to select a view. GPU results are ranked by score and host results are ordered by submission date.
+* `POST /api/submit`: `{run, turnstileToken}`. Requires the configured frontend origin,
   explicit enablement, all bindings, server-side Turnstile verification and the
-  configured per-IP limit (six submissions/minute per Cloudflare location).
+  per-IP limit of six attempts per minute.
 * `GET /api/runs/:id`: download an accepted run's full JSON record.
 
 Submission bodies are bounded to 256 KiB even without a Content-Length header.
 Scores are recomputed server-side from consistent raw windows; incomplete,
 interrupted, mixed-build, duplicate-case and failed-check runs are rejected.
-Run IDs are unique. SQL uses bound parameters and transactional summary writes;
-each R2 attempt uses a distinct object key and is removed if its SQL insert fails.
-A crash between R2 upload and SQL commit can leave an unreferenced object; R2/D1
-do not provide a shared transaction. Old orphan cleanup is an operational task.
+Run IDs are unique. D1 stores the run, the per-case summaries and the complete
+JSON in a single batch. Deployments with an existing `RAW_RESULTS` binding can
+continue to store JSON in R2. Keep that binding for access to older R2 records.
 
 Visitors choose whether to publish their adapter details and optional hardware
 labels. Full accepted JSON is public through the download route. IP addresses
-are used by the edge rate limiter but are not written into D1 or R2 records;
-Cloudflare's infrastructure may process request metadata. Worker observability
+are used to enforce the submission limit. Without a native rate-limit binding,
+D1 stores a keyed, per-minute identifier and counter. The next request clears
+counters older than the previous minute. Cloudflare may process request metadata. Worker observability
 is disabled in the example configurations. Turnstile tokens/secrets are never
 stored with runs. There is no claim that schema checks or Turnstile prevent
 fabricated GPU timings: every public result is explicitly **self-reported**.
@@ -177,6 +136,7 @@ cd site
 npm ci
 npm test
 npm run check
+npm run test:cloudflare
 cd ..
 python3 tests/site/browser.py --output results/site-browser
 ```
@@ -185,14 +145,16 @@ Contract tests use language-neutral JSON fixtures. Worker tests execute the real
 SQL migration/queries against SQLite, with in-memory R2 and challenge doubles;
 they cover submission/list/download, invalid protocols, challenge/origin/size
 checks, exact cohort filtering, duplicate runs and transactional failure cleanup.
-No network, Cloudflare credentials or GPU is needed for those tests.
+The packaging test runs the Worker in local workerd with the D1 emulator and
+a simulated Turnstile verifier. It submits both timing types, verifies their
+separation, rejects duplicate IDs and round-trips all case data.
 
 The physical Chromium test uses the packaged frontend and actual C++ Wasm on the
 GPU, checks all ten cases and minimum durations, downloads the JSON, checks mobile
 layout, and stops a second run between cases. `--url http://127.0.0.1:8787` can
 target a running local Wrangler instance to exercise production headers too.
 Outputs include raw results, a summary, driver logs and screenshots. Public
-submission against live D1/R2/Turnstile requires a configured deployment and is
+submission against live D1/Turnstile requires a configured deployment and is
 not exercised by the offline test doubles.
 
 ## Next GPU families

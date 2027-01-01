@@ -48,6 +48,7 @@ export function summarizeRun(run, manifest) {
   if (!Array.isArray(run.cases) || run.cases.length>casesFor(manifest.suite).length) fail('Invalid case count');
   const expected=new Map(casesFor(manifest.suite).map(c=>[c.id,c])), seen=new Set(), summaries=[];
   const host=run.timing==='host' || run.runtimeCapabilities?.result?.timestamp_query===false;
+  if (run.timing!==undefined && run.timing!==(host?'host':'gpu')) fail('Inconsistent timing source');
   for (const entry of run.cases) {
     const item=expected.get(entry.id);
     if (!item || seen.has(entry.id)) fail('Unknown or duplicate case');
@@ -57,7 +58,7 @@ export function summarizeRun(run, manifest) {
     if (!s) continue;
     const r=entry.response.result, protocol=manifest.suite.protocol;
     if (portable !== (r.family==='portable-wgsl') || portable !== r.kernel?.startsWith('portable_')) fail('Kernel family mismatch');
-    if (host !== (r.timing==='host')) fail('Inconsistent timing source');
+    if ((r.timing??'gpu')!==(host?'host':'gpu')) fail('Inconsistent timing source');
     if (r.samples_us.length<protocol.samples || r.samples_us.length>64 || !r.samples_us.every(positive) ||
         !integer(r.repetitions) || r.repetitions<1 || r.repetitions>protocol.max_repetitions ||
         !Array.isArray(r.window_ns) || r.window_ns.length!==r.samples_us.length ||
@@ -84,16 +85,17 @@ export function summarizeRun(run, manifest) {
     if (typeof r.kernel!=='string' || r.kernel.length>100 || typeof r.extrapolated_profile!=='boolean') fail('Invalid kernel metadata');
     summaries.push(s);
   }
-  const eligible=!host && run.status==='complete' && run.visibilityInterrupted===false && seen.size===expected.size && summaries.length===expected.size;
-  return {eligible, measured:summaries.length, total:expected.size, cases:summaries,
-    score:eligible ? Math.exp(summaries.reduce((s,c)=>s+Math.log(c.tflops),0)/summaries.length) : null,
+  const complete=run.status==='complete' && run.visibilityInterrupted===false && seen.size===expected.size && summaries.length===expected.size;
+  return {complete,eligible:complete&&!host,timing:host?'host':'gpu',
+    submatrixType:portable?'4x4x16':'16x16x16',measured:summaries.length, total:expected.size, cases:summaries,
+    score:complete ? Math.exp(summaries.reduce((s,c)=>s+Math.log(c.tflops),0)/summaries.length) : null,
     profile:summaries.some(c=>c.extrapolated)?'extrapolated':'validated'};
 }
 export function validateSubmission(run, manifest) {
   if (!run || typeof run!=='object' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(run.id||'')) fail('Invalid run ID');
   if (!Number.isFinite(Date.parse(run.createdAt))) fail('Invalid creation time');
   const summary=summarizeRun(run,manifest);
-  if (!summary.eligible) fail('Only complete, uninterrupted, checked runs can be ranked');
+  if (!summary.complete) fail('Only complete, uninterrupted, checked runs can be submitted');
   for(const [key,max] of [['gpu',120],['browser',120],['os',80],['driver',120],['deviceType',30],['powerSource',30]])
     if(typeof run.hardware?.[key]!=='string'||run.hardware[key].length>max||/[\x00-\x1f\x7f]/.test(run.hardware[key])) fail('Invalid hardware details');
   if (!run.hardware.gpu.trim()) fail('GPU description is required');

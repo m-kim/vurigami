@@ -59,12 +59,12 @@ test('host measurements are inspectable but cannot be ranked',()=>{
   const summary=summarizeRun(run,manifest);
   assert.equal(summary.measured,2);
   assert.equal(summary.eligible,false);
-  assert.throws(()=>validateSubmission(run,manifest));
+  assert.equal(validateSubmission(run,manifest).timing,'host');
   // An adapter can expose timestamp-query yet return zero for completed work.
   run.runtimeCapabilities.result.timestamp_query=true;
   run.timing='host';
   assert.equal(summarizeRun(run,manifest).eligible,false);
-  assert.throws(()=>validateSubmission(run,manifest));
+  assert.equal(validateSubmission(run,manifest).timing,'host');
   run.cases[0].response.result.timing='gpu';
   assert.throws(()=>summarizeRun(run,manifest),/Inconsistent timing source/);
 });

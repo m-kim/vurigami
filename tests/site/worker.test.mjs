@@ -1,12 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHandler} from '../../site/worker.mjs';
 import {MAX_BODY_BYTES} from '../../site/public/benchmark-core.mjs';
 const fixture=JSON.parse(readFileSync(new URL('fixtures.json',import.meta.url))),{manifest,validRun}=fixture;
 function environment(){
-  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../../site/migrations/0001_results.sql',import.meta.url),'utf8'));
+  const sqlite=new DatabaseSync(':memory:'),migrations=new URL('../../site/migrations/',import.meta.url);
+  for(const file of readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort())sqlite.exec(readFileSync(new URL(file,migrations),'utf8'));
   const db={prepare(sql){const s=sqlite.prepare(sql);return {bind(...args){return {first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)}),run:()=>s.run(...args)};}};},
     async batch(statements){sqlite.exec('BEGIN');try{for(const s of statements)s.run();sqlite.exec('COMMIT');}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
   const objects=new Map(),env={DB:db,RAW_RESULTS:{async put(k,v){objects.set(k,v);},async get(k){return objects.has(k)?{body:objects.get(k)}:null;},async delete(k){objects.delete(k);}},
@@ -47,7 +48,7 @@ test('database failure rolls back all summaries and removes only the new raw obj
 });
 test('server fails closed without deployment bindings or submission opt-in',async()=>{
   const handler=createHandler(manifest,challenge);
-  for(const key of ['DB','RAW_RESULTS','SUBMIT_LIMITER','TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY','SUBMISSIONS_ENABLED']){
+  for(const key of ['DB','SUBMIT_LIMITER','TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY','SUBMISSIONS_ENABLED']){
     const {env,sqlite}=environment();delete env[key];assert.equal((await handler(request(),env)).status,503);
     const config=await (await handler(new Request('https://benchmark.example/api/config'),env)).json();assert.equal(config.submissionsEnabled,false);assert.equal(config.turnstileSiteKey,null);sqlite.close();
   }
@@ -90,5 +91,26 @@ test('portable GPU timings have a separate leaderboard',async()=>{
   const list=async suffix=>(await (await handler(new Request('https://benchmark.example/api/leaderboard'+suffix),env)).json()).runs;
   assert.equal((await list('')).length,0);
   assert.equal((await list('?family=portable-v1')).length,1);
+  sqlite.close();
+});
+
+test('separate frontend origin gets CORS and Turnstile verification for the site hostname',async()=>{
+  const {env,sqlite}=environment();
+  env.SITE_ORIGIN='https://frontend.example';
+  const handler=createHandler(manifest,async()=>Response.json({success:true,action:'benchmark-submit',hostname:'frontend.example'}));
+  const preflight=await handler(new Request('https://benchmark.example/api/submit',{method:'OPTIONS',headers:{Origin:env.SITE_ORIGIN}}),env);
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),env.SITE_ORIGIN);
+  assert.equal((await handler(request(),env)).status,403);
+  const accepted=await handler(request(validRun,{headers:{Origin:env.SITE_ORIGIN}}),env);
+  assert.equal(accepted.status,201);
+  assert.equal(accepted.headers.get('Access-Control-Allow-Origin'),env.SITE_ORIGIN);
+  sqlite.close();
+});
+test('D1-only mode rolls back the JSON and all summaries on a failed case',async()=>{
+  const {env,sqlite}=environment();delete env.RAW_RESULTS;
+  sqlite.exec("CREATE TRIGGER fail_case BEFORE INSERT ON case_results BEGIN SELECT RAISE(ABORT, 'forced failure'); END;");
+  assert.equal((await createHandler(manifest,challenge)(request(),env)).status,503);
+  for(const table of ['runs','case_results','run_records'])assert.equal(sqlite.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
   sqlite.close();
 });

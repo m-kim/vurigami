@@ -1,14 +1,21 @@
 import {casesFor,inspectAdapter,summarizeCase,summarizeRun,parseRunnerResponse} from './benchmark-core.mjs';
 const $=id=>document.getElementById(id);
 let manifest,config={submissionsEnabled:false},capabilities,run,running=false,stop=false,hidden=false,runner,token=null,widget;
+let apiOrigin='',submitting=false,submittedId=null,refreshId=0;
+const endpoint=path=>apiOrigin+'/api/'+path;
+function recordLink(id){
+  const link=document.createElement('a');
+  link.href=endpoint('runs/'+encodeURIComponent(id));link.textContent='Download JSON';
+  return link;
+}
 const fields=()=>({gpu:$('gpu').value.trim(),browser:$('browser').value.trim(),os:$('os').value.trim(),driver:$('driver').value.trim(),deviceType:$('device-type').value,powerSource:$('power').value});
 const cell=(row,text,cls='')=>{const c=document.createElement('td');c.textContent=text;c.className=cls;row.append(c);return c;};
 function status(text,error=false){$('phase').textContent=text;$('phase').classList.toggle('error',error);}
 function controls(){
-  $('run').disabled=running||!manifest||!capabilities?.supported||!$('extrapolate').checked;
+  $('run').disabled=running||submitting||!manifest||!capabilities?.supported||!$('extrapolate').checked;
   $('stop').disabled=!running||stop;$('download').disabled=!run||running;
-  let eligible=false;try{eligible=summarizeRun(run,manifest).eligible;}catch{}
-  $('submit').disabled=running||!config.submissionsEnabled||!eligible||!token||!$('consent').checked;
+  let complete=false;try{complete=summarizeRun(run,manifest).complete;}catch{}
+  $('submit').disabled=running||submitting||submittedId===run?.id||!config.submissionsEnabled||!complete||!token||!$('consent').checked;
   $('refresh').disabled=running;
 }
 function save(){if(run){run.hardware=fields();try{localStorage.setItem('vurigami:last-run',JSON.stringify(run));}catch{}}}
@@ -31,7 +38,7 @@ function render(){
     let summary;try{summary=summarizeRun(run,manifest);}catch{}
     $('run-state').textContent=running?'Running':run.status;
     $('result-note').textContent=summary?.eligible?`Complete · ${summary.profile} profile · geometric mean ${summary.score.toFixed(3)} TFLOP/s. Self-reported WebGPU performance on this build.`:
-      run.status==='complete' && (run.timing==='host'||run.runtimeCapabilities?.result?.timestamp_query===false)?'Complete · Host timing includes submission and completion overhead. Local results only.':
+      run.status==='complete' && (run.timing==='host'||run.runtimeCapabilities?.result?.timestamp_query===false)?'Complete · Host timing includes submission and completion overhead. Unranked.':
       run.visibilityInterrupted?'The tab became hidden during this run. Results are downloadable, but cannot be ranked.':
       run.status==='unsupported'?'This device cannot run the current kernel family. Download its capability report.':
       run.status==='stopped'?'Stopped between cases. Partial results are downloadable and are not ranked.':
@@ -55,7 +62,7 @@ async function probe(){
   capabilities={...report,...inspectAdapter(adapter)};
   $('adapter-label').textContent=report.adapter?.description||[report.adapter?.vendor,report.adapter?.architecture].filter(Boolean).join(' ')||'Adapter identity unavailable';
   $('gpu').value=report.adapter?.description||'';
-  $('capability').textContent=capabilities.supported?(capabilities.gpuTimestamps?'GPU timing available. WebGPU will select a compatible kernel.':'Local timing includes browser submission and completion overhead. These results cannot be ranked.'):capabilities.reasons.join(' ');
+  $('capability').textContent=capabilities.supported?(capabilities.gpuTimestamps?'GPU timing available. WebGPU will select a compatible kernel.':'Host timing includes browser submission and completion overhead. These results cannot be ranked.'):capabilities.reasons.join(' ');
   $('capability-details').textContent=JSON.stringify(capabilities,null,2);
   if(!capabilities.supported){run=newRun('unsupported');save();render();status('The current accelerated kernel family is unavailable. You can download a capability report.');}
   controls();
@@ -84,6 +91,8 @@ async function getRunner(){
 }
 $('run').onclick=async()=>{
   if(running||!capabilities.supported||!$('extrapolate').checked)return;
+  $('consent').checked=false;
+  if(config.submissionsEnabled)$('submit-status').textContent='Review your hardware details and complete the challenge to share this run.';
   running=true;stop=false;hidden=document.hidden;run=newRun('failed');render();status('Loading and checking the C++ WebAssembly runtime…');
   try{
     const call=await getRunner();
@@ -104,7 +113,7 @@ $('run').onclick=async()=>{
           run.timing='host';
           run.timingFallback={caseId:item.id,reason:response.message};
           run.cases=[];
-          $('capability').textContent='GPU timestamps repeatedly returned zero. Restarting with local host timing, including submission and completion overhead. These results cannot be ranked.';
+          $('capability').textContent='GPU timestamps repeatedly returned zero. Restarting with host timing, including submission and completion overhead. These results cannot be ranked.';
           render();
           continue;
         }
@@ -115,23 +124,45 @@ $('run').onclick=async()=>{
     run.status=stop?'stopped':run.cases.every(c=>c.response.result?.status==='measured')?'complete':'failed';
     status(stop?'Stopped. You can download the partial run.':run.status==='complete'?'Finished. Inspect the timings or download the complete measurement record.':'Some cases could not be measured; see the result JSON.');
   }catch(e){run.error=String(e);run.status='failed';status(String(e),true);}
-  finally{run.visibilityInterrupted=hidden;running=false;save();render();await leaderboard();}
+  finally{run.visibilityInterrupted=hidden;running=false;save();render();selectRunView();await leaderboard();}
 };
 $('stop').onclick=()=>{stop=true;status('Stopping after the current case completes.');controls();};
 document.addEventListener('visibilitychange',()=>{if(running&&document.hidden)hidden=true;});
 $('extrapolate').onchange=controls;$('consent').onchange=controls;
 $('download').onclick=()=>{save();const blob=new Blob([JSON.stringify(run,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`vurigami-${run.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+function selectRunView(){
+  if(!run)return;
+  $('family-filter').value=run.benchmark?.kernelFamily===manifest.suite.portableKernelFamily?'portable':'matrix';
+  $('timing-filter').value=run.timing==='host'?'host':'gpu';
+}
 async function leaderboard(){
+  const current=++refreshId;
   $('leaderboard-rows').replaceChildren();
   if(!config.leaderboardEnabled){$('leaderboard-status').textContent='Community results are not connected.';return;}
   $('leaderboard-status').textContent='Loading community results…';
   try{
-    const response=await fetch('/api/leaderboard?family='+encodeURIComponent(run?.benchmark?.kernelFamily||manifest.suite.kernelFamily));if(!response.ok)throw Error('Could not load community results');const data=await response.json();
-    const rows=data.runs.map(r=>{const row=document.createElement('tr');cell(row,r.gpu);cell(row,[r.browser,r.os].filter(Boolean).join(' / '));cell(row,Number(r.score).toFixed(3),'number');cell(row,r.profile);cell(row,new Date(r.received_at).toLocaleDateString());return row;});
-    $('leaderboard-rows').replaceChildren(...rows);$('leaderboard-status').textContent=rows.length?'Self-reported runs for '+data.kernelFamily+'.':'No results submitted for this build yet.';
-  }catch(e){$('leaderboard-status').textContent=String(e);}
+    const family=$('family-filter').value==='portable'?manifest.suite.portableKernelFamily:manifest.suite.kernelFamily;
+    const query=new URLSearchParams({family,timing:$('timing-filter').value});
+    const response=await fetch(endpoint('leaderboard?'+query));
+    if(!response.ok)throw Error('Could not load community results');
+    const data=await response.json();
+    if(current!==refreshId)return;
+    const rows=data.runs.map(r=>{
+      const row=document.createElement('tr');
+      cell(row,r.gpu);cell(row,[r.browser,r.os].filter(Boolean).join(' / '));
+      cell(row,(r.submatrix_type==='4x4x16'?'Portable WGSL · ':'Subgroup · ')+r.submatrix_type.replaceAll('x','×'));
+      cell(row,r.timing==='host'?'Host · unranked':'GPU');
+      cell(row,Number(r.score).toFixed(3),'number');cell(row,r.profile);
+      cell(row,new Date(r.received_at).toLocaleDateString());cell(row,'').append(recordLink(r.id));
+      return row;
+    });
+    $('leaderboard-rows').replaceChildren(...rows);
+    $('leaderboard-status').textContent=rows.length?(data.ranked?'GPU timings ranked by throughput.':'Unranked host timings, newest first.'):'No results in this view yet.';
+  }catch(e){if(current===refreshId)$('leaderboard-status').textContent=String(e);}
 }
 $('refresh').onclick=leaderboard;
+$('family-filter').onchange=leaderboard;
+$('timing-filter').onchange=leaderboard;
 $('submission').addEventListener('toggle',async()=>{
   if(!$('submission').open||!config.submissionsEnabled||widget!==undefined)return;
   try{
@@ -140,20 +171,42 @@ $('submission').addEventListener('toggle',async()=>{
   }catch(e){$('submit-status').textContent=String(e);}
 });
 $('submit-form').onsubmit=async event=>{
-  event.preventDefault();if($('submit').disabled)return;save();$('submit').disabled=true;$('submit-status').textContent='Submitting the anonymous measurement record…';
-  try{const response=await fetch('/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run,turnstileToken:token})});const data=await response.json();if(!response.ok)throw Error(data.error||'Submission failed');$('submit-status').textContent='Submitted. This result is publicly listed as self-reported.';await leaderboard();}
+  event.preventDefault();if($('submit').disabled)return;save();submitting=true;controls();$('submit-status').textContent='Submitting the anonymous measurement record…';
+  try{
+    const response=await fetch(endpoint('submit'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run,turnstileToken:token})});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Submission failed');
+    submittedId=data.id;
+    $('submit-status').textContent=data.ranked?'Submitted to the GPU leaderboard. ':'Submitted to the unranked host results. ';
+    $('submit-status').append(recordLink(data.id));
+    selectRunView();
+    await leaderboard();
+  }
   catch(e){$('submit-status').textContent=String(e);}
-  finally{token=null;if(widget!==undefined)window.turnstile.reset(widget);controls();}
+  finally{submitting=false;token=null;if(widget!==undefined)window.turnstile.reset(widget);controls();}
 };
 async function init(){
   manifest=await fetch('manifest.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Build manifest is unavailable');return r.json();});
-  try{const r=await fetch('/api/config');if(r.ok)config=await r.json();}catch{}
+  try{
+    const settings=await (await fetch('config.json',{cache:'no-cache'})).json();
+    if(settings.apiUrl){
+      const api=new URL(settings.apiUrl);
+      if(api.protocol!=='https:' && !['localhost','127.0.0.1'].includes(api.hostname))throw Error('Invalid API origin');
+      apiOrigin=api.origin;
+    }
+    const response=await fetch(endpoint('config'));
+    if(response.ok){
+      const remote=await response.json();
+      if(remote.buildId===manifest.buildId)config=remote;
+      else $('submit-status').textContent='The site and results API use different builds. Refresh after deployment.';
+    }
+  }catch{ /* A standalone static build still supports local runs. */ }
   $('build-label').textContent=`${manifest.suite.id} · build ${manifest.buildId.slice(0,12)}`;
   const ua=navigator.userAgentData;
   $('browser').value=ua?.brands?.filter(x=>!/not.?a.?brand/i.test(x.brand)).map(x=>`${x.brand} ${x.version}`).join(', ')||navigator.userAgent.slice(0,120);
   $('os').value=ua?.platform||navigator.platform||'';
   try{const saved=JSON.parse(localStorage.getItem('vurigami:last-run'));if(saved){run=saved;for(const [key,id] of [['gpu','gpu'],['browser','browser'],['os','os'],['driver','driver'],['deviceType','device-type'],['powerSource','power']])if(saved.hardware?.[key])$(id).value=saved.hardware[key];}}catch{}
-  render();await probe();render();
+  render();await probe();render();selectRunView();
   if(config.submissionsEnabled)$('submit-status').textContent='Complete an uninterrupted run, review the public hardware details, and complete the submission challenge.';
   await leaderboard();
 }
