@@ -196,7 +196,11 @@ async function init(){
     if(response.ok){
       const remote=await response.json();
       if(remote.buildId===manifest.buildId)config=remote;
-      else $('submit-status').textContent='The site and results API use different builds. Refresh after deployment.';
+      else {
+        // Reads are checked against the suite ID. Submissions require the exact build.
+        config={leaderboardEnabled:remote.leaderboardEnabled===true,submissionsEnabled:false};
+        $('submit-status').textContent='Submissions are paused because the site and results API use different builds. Refresh after deployment.';
+      }
     }
   }catch{ /* A standalone static build still supports local runs. */ }
   $('build-label').textContent=`${manifest.suite.id} · build ${manifest.buildId.slice(0,12)}`;

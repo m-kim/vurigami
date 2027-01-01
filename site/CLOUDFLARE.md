@@ -88,12 +88,13 @@ The source file `site/worker.mjs` has imports and cannot be pasted by itself.
 Visit the Worker URL with `/api/config` appended. Check that
 `submissionsEnabled` and `leaderboardEnabled` are true. Compare `buildId`
 with [the live manifest](https://vurigami.com/manifest.json). The browser
-disables submission on a mismatch.
+disables submission on a mismatch. The leaderboard remains available for the
+same suite version across builds.
 
 Open [Vurigami](https://vurigami.com), keep the tab visible for all ten cases,
 then choose **Share a benchmark result**. Review the fields, give consent,
 complete Turnstile and submit. The receipt links to the public JSON. Host-timed
-runs appear in their own unranked view. GPU timestamp results are ranked by
+runs appear below the ranked results. GPU timestamp results are ranked by
 submatrix type. In the D1 console, verify ten case rows per run.
 
 ```sql
