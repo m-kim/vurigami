@@ -8,6 +8,7 @@ endif()
 target_sources(origami_core PUBLIC
     FILE_SET public_headers TYPE HEADERS BASE_DIRS include FILES
         include/origami/core/layouts.hpp
+        include/origami/core/portable.hpp
         include/origami/core/tn/origami_sk.hpp
         include/origami/core/nt/origami_nt.hpp
 )

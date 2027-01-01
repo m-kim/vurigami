@@ -10,6 +10,9 @@ const uint32_t tn[]={
 const uint32_t nt[]={
 #include "nt_spv.inc"
 };
+const uint32_t portable[]={
+#include "portable_spv.inc"
+};
 const uint32_t reduce[]={
 #include "reduce_spv.inc"
 };
@@ -24,23 +27,28 @@ struct ShaderHarness {
         if(limits.maxComputeWorkGroupInvocations>=256 && limits.maxComputeWorkGroupSize[0]>=256)
             reduction=compile(reduce,sizeof(reduce),nullptr);
     }
-    VkPipeline compile(const uint32_t* code,size_t bytes,const Json* kernel){
+    VkPipeline compile(const uint32_t* code,size_t bytes,const Json* kernel,bool transpose=false){
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};mi.codeSize=bytes;mi.pCode=code;VkShaderModule module;check(vkCreateShaderModule(app.device,&mi,nullptr,&module));
-        uint32_t values[9]{};std::array<VkSpecializationMapEntry,9> entries{};if(kernel){const auto& k=*kernel;uint32_t v[]={k.at("n").u32(),k.at("m").u32(),k.at("depth_u").u32(),k.at("wave_n").u32(),k.at("wave_m").u32(),8,k.at("threads").u32(),0,app.caps.matrix_size};std::copy(std::begin(v),std::end(v),values);}
+        uint32_t values[9]{};std::array<VkSpecializationMapEntry,9> entries{};if(kernel){const auto& k=*kernel;uint32_t v[]={k.at("n").u32(),k.at("m").u32(),k.at("depth_u").u32(),k.at("wave_n").u32(),k.at("wave_m").u32(),8,k.at("threads").u32(),transpose?1u:0u,app.caps.matrix_size};std::copy(std::begin(v),std::end(v),values);}
         for(uint32_t i=0;i<9;++i)entries[i]={i,i*4,4};VkSpecializationInfo spec{9,entries.data(),sizeof(values),values};
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};ci.layout=layout;ci.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.pName="main";ci.stage.module=module;ci.stage.pSpecializationInfo=kernel?&spec:nullptr;
         VkPipelineShaderStageRequiredSubgroupSizeCreateInfo size{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
         size.requiredSubgroupSize=32;
         if(kernel && app.caps.requires_subgroup_size_control)ci.stage.pNext=&size;
-        if(kernel)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
+        if(kernel && code!=portable)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
         VkPipeline out{};auto status=vkCreateComputePipelines(app.device,VK_NULL_HANDLE,1,&ci,nullptr,&out);vkDestroyShaderModule(app.device,module,nullptr);check(status);return out;
     }
-    VkPipeline pipeline(const Json& k,bool is_tn){auto id=k.at("id").string();auto it=pipelines.find(id);if(it!=pipelines.end())return it->second;auto value=is_tn?compile(tn,sizeof(tn),&k):compile(nt,sizeof(nt),&k);pipelines.emplace(id,value);return value;}
+    VkPipeline pipeline(const Json& k,bool is_tn){auto id=k.at("id").string();auto it=pipelines.find(id);if(it!=pipelines.end())return it->second;auto value=app.caps.matrix_size==4?compile(portable,sizeof(portable),&k,!is_tn):is_tn?compile(tn,sizeof(tn),&k):compile(nt,sizeof(nt),&k);pipelines.emplace(id,value);return value;}
     ~ShaderHarness(){for(auto& p:pipelines)vkDestroyPipeline(app.device,p.second,nullptr);vkDestroyPipeline(app.device,reduction,nullptr);vkDestroyPipelineLayout(app.device,layout,nullptr);vkDestroyDescriptorSetLayout(app.device,descriptors,nullptr);}
 };
 struct Pool {VkDevice device;VkDescriptorPool pool{};~Pool(){if(pool)vkDestroyDescriptorPool(device,pool,nullptr);}};
 Json gemm(App& app,ShaderHarness& harness,const Json& request){
     const auto& g=request.at("problem");const auto& k=request.at("kernel");const auto& plan=request.at("plan");
+    if(app.caps.matrix_size==4){
+        const auto m=k.at("m").u32(),n=k.at("n").u32();
+        expect(k.at("depth_u").u32()==16 && k.at("threads").u32()==m*n/16,
+               "portable shader requires a 4x4 tile per invocation");
+    }
     bool is_tn=g.at("orientation").string()=="TN";uint32_t m=g.at("m").u32(),n=g.at("n").u32(),depth=g.at("k").u32();
     uint32_t lda=g.at("lda").u32(),ldb=g.at("ldb").u32(),ldc=g.at("ldc").u32();
     Buffer a(app,2ULL*(is_tn?m:depth)*lda),b(app,2ULL*(is_tn?n:depth)*ldb),c(app,4ULL*n*ldc),workspace(app,plan.at("workspace_bytes").u64());
@@ -72,5 +80,7 @@ Json gemm(App& app,ShaderHarness& harness,const Json& request){
 }
 }
 int main(){try{App app;ShaderHarness shaders(app);std::string line;while(std::getline(std::cin,line)){
-    Json response=Json::Object{{"protocol",1},{"status","ok"}};try{auto r=Json::parse(line);response["id"]=r.at("id");expect(r.at("protocol").u64()==1&&r.at("op").string()=="gemm","unsupported request");response["result"]=gemm(app,shaders,r);}catch(const std::exception& e){response["status"]="adapter_error";response["message"]=e.what();}std::cout<<response.dump()<<std::endl;
+    Json response=Json::Object{{"protocol",1},{"status","ok"}};try{auto r=Json::parse(line);response["id"]=r.at("id");expect(r.at("protocol").u64()==1,"unsupported protocol");
+    if(r.at("op").string()=="capabilities")response["result"]=Json::Object{{"matrix_size",app.caps.matrix_size}};
+    else {expect(r.at("op").string()=="gemm","unsupported request");response["result"]=gemm(app,shaders,r);}}catch(const std::exception& e){response["status"]="adapter_error";response["message"]=e.what();}std::cout<<response.dump()<<std::endl;
 }}catch(const std::exception& e){std::cerr<<"GPU adapter initialization failed: "<<e.what()<<"\n";return 1;}}

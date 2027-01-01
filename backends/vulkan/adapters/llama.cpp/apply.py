@@ -46,14 +46,15 @@ def main():
 #ifdef GGML_VULKAN_ORIGAMI
         if (const char* enabled = std::getenv("GGML_VK_ORIGAMI")) {
             const auto caps = origami::query(VkInstance(vk_instance.instance), VkPhysicalDevice(device->physical_device));
-            if (std::string(enabled) == "1" && device->coopmat_support &&
-                vk12_features.shaderFloat16 && vk11_features.storageBuffer16BitAccess &&
-                vk12_features.vulkanMemoryModel && vk12_features.vulkanMemoryModelDeviceScope && device->subgroup_require_full_support &&
-                caps.supported && !caps.requires_subgroup_size_control) {
+            if (std::string(enabled) == "1" && caps.supported) {
+                const bool matrix = caps.matrix_size != 4 && !caps.requires_subgroup_size_control &&
+                    device->coopmat_support &&
+                    vk12_features.shaderFloat16 && vk11_features.storageBuffer16BitAccess &&
+                    vk12_features.vulkanMemoryModel && vk12_features.vulkanMemoryModelDeviceScope && device->subgroup_require_full_support;
                 device->origami_context = std::make_unique<origami::Context>(origami::AttachInfo{
                     VkInstance(vk_instance.instance),VkPhysicalDevice(device->physical_device),VkDevice(device->device),
-                    {true,true,true,true,true,true},VK_NULL_HANDLE});
-                std::cerr << "origami-vulkan: attached cooperative matrix size " << caps.matrix_size << "\\n";
+                    {matrix,matrix,matrix,matrix,matrix,matrix},VK_NULL_HANDLE});
+                std::cerr << "origami-vulkan: attached matrix size " << (matrix ? caps.matrix_size : 4) << "\\n";
             }
         }
 #endif''')

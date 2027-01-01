@@ -21,11 +21,23 @@ struct App {
     App(){
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};app.apiVersion=VK_API_VERSION_1_3;
         VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&app;
+        uint32_t count=0;
+        check(vkEnumerateInstanceExtensionProperties(nullptr,&count,nullptr));
+        std::vector<VkExtensionProperties> available(count);
+        check(vkEnumerateInstanceExtensionProperties(nullptr,&count,available.data()));
+        const char* portability=VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+        for(const auto& e:available)if(!std::strcmp(e.extensionName,portability)){
+            ii.flags|=VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+            ii.enabledExtensionCount=1;ii.ppEnabledExtensionNames=&portability;
+        }
         check(vkCreateInstance(&ii,nullptr,&instance));
-        uint32_t count=0;check(vkEnumeratePhysicalDevices(instance,&count,nullptr));
+        check(vkEnumeratePhysicalDevices(instance,&count,nullptr));
         std::vector<VkPhysicalDevice> devices(count);check(vkEnumeratePhysicalDevices(instance,&count,devices.data()));
-        for(auto d:devices){caps=origami::query(instance,d);if(caps.supported){physical=d;break;}}
-        expect(physical,"no compatible FP16/FP32 cooperative matrix device");
+        for(auto d:devices){
+            auto candidate=origami::query(instance,d);
+            if(candidate.supported && candidate.matrix_size>caps.matrix_size){physical=d;caps=candidate;}
+        }
+        expect(physical,"no compatible Vulkan 1.2 compute device");
         vkGetPhysicalDeviceProperties(physical,&properties);vkGetPhysicalDeviceMemoryProperties(physical,&memory);
         vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,nullptr);std::vector<VkQueueFamilyProperties> families(count);
         vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,families.data());
@@ -37,8 +49,20 @@ struct App {
         subgroup.subgroupSizeControl=caps.requires_subgroup_size_control;
         VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};f12.pNext=&subgroup;f12.shaderFloat16=VK_TRUE;f12.vulkanMemoryModel=VK_TRUE;f12.vulkanMemoryModelDeviceScope=VK_TRUE;
         VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};f11.pNext=&f12;f11.storageBuffer16BitAccess=VK_TRUE;
-        const char* extensions[]={VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME};
-        VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.pNext=&f11;di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;di.enabledExtensionCount=properties.apiVersion<VK_API_VERSION_1_3?2:1;di.ppEnabledExtensionNames=extensions;
+        std::vector<const char*> extensions;
+        VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+        di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;
+        if(caps.matrix_size!=4){
+            di.pNext=&f11;
+            extensions.push_back(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
+            if(properties.apiVersion<VK_API_VERSION_1_3)extensions.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
+        }
+        check(vkEnumerateDeviceExtensionProperties(physical,nullptr,&count,nullptr));
+        available.resize(count);
+        check(vkEnumerateDeviceExtensionProperties(physical,nullptr,&count,available.data()));
+        for(const auto& e:available)if(!std::strcmp(e.extensionName,"VK_KHR_portability_subset"))
+            extensions.push_back(e.extensionName);
+        di.enabledExtensionCount=uint32_t(extensions.size());di.ppEnabledExtensionNames=extensions.data();
         check(vkCreateDevice(physical,&di,nullptr,&device));vkGetDeviceQueue(device,family,0,&queue);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};pi.queueFamilyIndex=family;pi.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         check(vkCreateCommandPool(device,&pi,nullptr,&pool));
@@ -46,7 +70,11 @@ struct App {
         check(vkAllocateCommandBuffers(device,&ai,&command));
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};check(vkCreateFence(device,&fi,nullptr,&fence));
     }
-    origami::AttachInfo attach() const{return {instance,physical,device,{true,true,true,true,true,true,caps.requires_subgroup_size_control},VK_NULL_HANDLE};}
+    origami::AttachInfo attach() const{
+        origami::AttachInfo info{instance,physical,device,{}};
+        if(caps.matrix_size!=4)info.enabled={true,true,true,true,true,true,caps.requires_subgroup_size_control};
+        return info;
+    }
     void run(const std::function<void(VkCommandBuffer)>& record){
         check(vkResetCommandBuffer(command,0));check(vkResetFences(device,1,&fence));
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};check(vkBeginCommandBuffer(command,&begin));

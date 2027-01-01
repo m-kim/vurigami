@@ -31,9 +31,9 @@ struct Capabilities {
     bool supported=false;
     std::string reason, family;
     uint32_t vendor_id=0, device_id=0, subgroup_size=0; // Device default.
-    uint32_t matrix_size=0; // Selected cooperative matrix M, N and K.
+    uint32_t matrix_size=0; // 16 or 8 for cooperative matrices, 4 for portable FP32 vectors.
     bool requires_subgroup_size_control=false, extrapolated_profile=false;
-    uint32_t max_compute_workgroup_subgroups=0;
+    uint32_t max_compute_workgroup_subgroups=0, api_version=0;
 };
 Capabilities query(VkInstance instance, VkPhysicalDevice physical_device);
 struct AttachInfo {

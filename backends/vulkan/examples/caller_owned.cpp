@@ -41,10 +41,9 @@ static void test(App& app,origami::Context& context,origami::Orientation orienta
 }
 int main(){try{
     App app;
-    auto missing=app.attach();missing.enabled.cooperative_matrix=false;
-    rejects([&]{origami::Context unused(missing);},origami::Status::invalid_argument);
-    missing=app.attach();missing.enabled.compute_full_subgroups=false;
-    rejects([&]{origami::Context unused(missing);},origami::Status::invalid_argument);
+    auto baseline=app.attach();baseline.enabled={};
+    origami::Context portable(baseline);
+    expect(portable.prepare({32,32,64,64,64,32}).info().matrix_size==4,"missing portable fallback");
     origami::Context context(app.attach());
     rejects([&]{context.prepare({0,32,64,64,64,32});},origami::Status::invalid_argument);
     rejects([&]{context.prepare({1,1,1,1,1,1});},origami::Status::unsupported_operation);

@@ -52,6 +52,14 @@
     "src/reduce_spv.inc": {
       "source": "build/origami-large/reduce.spv",
       "binary_sha256": "40af166b0aa4619c841be3ccc6ef59cde009b43537b62e97a5a2bd685c08a3eb"
+    },
+    "shaders/portable.comp": {
+      "source": "backends/webgpu/shaders/portable.wgsl",
+      "sha256": "2beec7e0a00c4743254e3cc7c81260d6e97a95fd6bff168ed67f5eaf5367dcc6"
+    },
+    "src/portable_spv.inc": {
+      "source": "shaders/portable.comp",
+      "binary_sha256": "ffc5b4aea70379c755c0af9c4547b9687f97aa70ff62f30f0531b432fb9a060f"
     }
   }
 }

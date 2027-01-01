@@ -1,5 +1,5 @@
 #include <origami/vulkan.hpp>
-#include <origami/core/layouts.hpp>
+#include <origami/core/portable.hpp>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -22,6 +22,17 @@ const uint32_t tn_code[]={
 const uint32_t nt_code[]={
 #include "nt_spv.inc"
 };
+const uint32_t portable_code[]={
+#include "portable_spv.inc"
+};
+void use_portable(Capabilities& caps){
+    caps.supported=true;
+    caps.matrix_size=4;
+    caps.family="portable-vulkan";
+    caps.extrapolated_profile=true;
+    caps.requires_subgroup_size_control=false;
+    caps.max_compute_workgroup_subgroups=0;
+}
 const uint32_t reduction_code[]={
 #include "reduce_spv.inc"
 };
@@ -30,16 +41,16 @@ VkDeviceSize extent(uint32_t outer,uint32_t stride,uint32_t element_bytes) {
 }
 }
 
-Capabilities query(VkInstance instance,VkPhysicalDevice physical) {
+static Capabilities probe_matrix(VkInstance instance,VkPhysicalDevice physical) {
     require(instance && physical,"query requires instance and physical device");
     Capabilities out;
     VkPhysicalDeviceSubgroupProperties subgroup{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
     VkPhysicalDeviceSubgroupSizeControlProperties sizes{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
     VkPhysicalDeviceCooperativeMatrixPropertiesKHR matrix{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_PROPERTIES_KHR};
-    subgroup.pNext=&sizes;sizes.pNext=&matrix;
     VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};props.pNext=&subgroup;
     vkGetPhysicalDeviceProperties2(physical,&props);
     out.vendor_id=props.properties.vendorID;out.device_id=props.properties.deviceID;out.subgroup_size=subgroup.subgroupSize;
+    out.api_version=props.properties.apiVersion;
     if(props.properties.apiVersion<VK_API_VERSION_1_2){out.reason="Vulkan 1.2 required";return out;}
     if(!(subgroup.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT) || !(subgroup.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT)){
         out.reason="32-lane compute subgroups with basic operations required";return out;
@@ -51,6 +62,8 @@ Capabilities query(VkInstance instance,VkPhysicalDevice physical) {
     for(const auto& e:extensions){found|=!std::strcmp(e.extensionName,VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);subgroup_extension|=!std::strcmp(e.extensionName,VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);}
     if(!found){out.reason="VK_KHR_cooperative_matrix required";return out;}
     if(props.properties.apiVersion<VK_API_VERSION_1_3&&!subgroup_extension){out.reason="VK_EXT_subgroup_size_control or Vulkan 1.3 required";return out;}
+    props.pNext=&sizes;sizes.pNext=&matrix;
+    vkGetPhysicalDeviceProperties2(physical,&props);
     VkPhysicalDeviceCooperativeMatrixFeaturesKHR cm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
     VkPhysicalDeviceSubgroupSizeControlFeatures subgroup_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};subgroup_features.pNext=&cm;
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};f12.pNext=&subgroup_features;
@@ -92,6 +105,15 @@ Capabilities query(VkInstance instance,VkPhysicalDevice physical) {
     return out;
 }
 
+Capabilities query(VkInstance instance,VkPhysicalDevice physical){
+    auto caps=probe_matrix(instance,physical);
+    if(!caps.supported && caps.api_version>=VK_API_VERSION_1_2){
+        caps.reason="Portable 4x4 selected. "+caps.reason;
+        use_portable(caps);
+    }
+    return caps;
+}
+
 namespace detail {
 struct Context {
     AttachInfo attach;
@@ -108,11 +130,12 @@ struct Context {
         if(layout)vkDestroyPipelineLayout(attach.device,layout,nullptr);
         if(descriptors)vkDestroyDescriptorSetLayout(attach.device,descriptors,nullptr);
     }
-    VkPipeline pipeline(const uint32_t* code,size_t bytes,const origami_layouts::Plan* plan){
+    VkPipeline pipeline(const uint32_t* code,size_t bytes,const origami_layouts::Plan* plan,bool transpose=false){
+        const bool portable=code==portable_code;
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};mi.codeSize=bytes;mi.pCode=code;
         VkShaderModule module;check(vkCreateShaderModule(attach.device,&mi,nullptr,&module),"create shader module");
         std::array<uint32_t,9> values{};std::array<VkSpecializationMapEntry,9> entries{};
-        if(plan){const auto& c=plan->kernel;values={c.tn,c.tm,c.depth_u,c.wn,c.wm,8,c.threads,0,caps.matrix_size};}
+        if(plan){const auto& c=plan->kernel;values={c.tn,c.tm,c.depth_u,c.wn,c.wm,8,c.threads,transpose?1u:0u,portable?4u:caps.matrix_size};}
         for(uint32_t i=0;i<9;++i)entries[i]={i,i*4,4};
         VkSpecializationInfo specialization{uint32_t(entries.size()),entries.data(),sizeof(values),values.data()};
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
@@ -120,8 +143,8 @@ struct Context {
         ci.stage.pSpecializationInfo=plan?&specialization:nullptr;ci.layout=layout;
         VkPipelineShaderStageRequiredSubgroupSizeCreateInfo size{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
         size.requiredSubgroupSize=32;
-        if(plan && caps.requires_subgroup_size_control)ci.stage.pNext=&size;
-        if(plan)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
+        if(plan && !portable && caps.requires_subgroup_size_control)ci.stage.pNext=&size;
+        if(plan && !portable)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
         VkPipeline result=VK_NULL_HANDLE;auto status=vkCreateComputePipelines(attach.device,attach.pipeline_cache,1,&ci,nullptr,&result);
         vkDestroyShaderModule(attach.device,module,nullptr);
         if(status!=VK_SUCCESS){if(result)vkDestroyPipeline(attach.device,result,nullptr);check(status,"create compute pipeline");}
@@ -148,9 +171,10 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->attach=attach;impl_->caps=query(attach.instance,attach.physical_device);
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
     const auto& e=attach.enabled;
-    require(!impl_->caps.requires_subgroup_size_control || e.subgroup_size_control,"enable subgroupSizeControl to request 32 lanes");
-    require(e.cooperative_matrix&&e.shader_float16&&e.storage_buffer_16bit&&e.vulkan_memory_model&&e.vulkan_memory_model_device_scope&&e.compute_full_subgroups,
-            "application must enable and declare required logical-device features");
+    if(!e.cooperative_matrix || !e.shader_float16 || !e.storage_buffer_16bit || !e.vulkan_memory_model ||
+       !e.vulkan_memory_model_device_scope || !e.compute_full_subgroups ||
+       (impl_->caps.requires_subgroup_size_control && !e.subgroup_size_control))
+        use_portable(impl_->caps);
     vkGetPhysicalDeviceProperties(attach.physical_device,&impl_->properties);
     std::array<VkDescriptorSetLayoutBinding,4> bindings{};
     for(uint32_t i=0;i<4;++i)bindings[i]={i,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
@@ -177,27 +201,37 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     const auto a=extent(tn?g.m:g.k,g.lda,2),b=extent(tn?g.n:g.k,g.ldb,2),c=extent(g.n,g.ldc,4);
     auto o=tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT;
     origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,o};
-    auto candidates=origami_layouts::enumerate(problem);
     const auto& limits=impl_->properties.limits;
-    const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
-    for(const auto& candidate:candidates){
-        const auto& kernel=candidate.kernel;
-        if(impl_->caps.requires_subgroup_size_control && kernel.threads/32>impl_->caps.max_compute_workgroup_subgroups)continue;
-        if(candidate.split_tiles && !impl_->reduction)continue;
-        if(candidate.workspace>options.workspace_limit||candidate.workspace>limits.maxStorageBufferRange||candidate.groups>limits.maxComputeWorkGroupCount[0]||
-           kernel.shared>limits.maxComputeSharedMemorySize||kernel.threads>limits.maxComputeWorkGroupInvocations||kernel.threads>limits.maxComputeWorkGroupSize[0]||
-           (candidate.split_tiles&&(uint64_t(g.m)*g.n+255)/256>limits.maxComputeWorkGroupCount[0]))continue;
-        double score=origami_layouts::score(problem,candidate,options.warm_cache);
-        if(score<best_score || (score==best_score&&best&&candidate.id<best->id)){best=&candidate;best_score=score;}
+    const origami_layouts::Plan* best=nullptr;
+    std::vector<origami_layouts::Plan> candidates;
+    bool portable=impl_->caps.matrix_size==4;
+    for(;;){
+        candidates=portable?origami_layouts::portable_plans(problem):origami_layouts::enumerate(problem);
+        double best_score=std::numeric_limits<double>::infinity();
+        for(auto& candidate:candidates){
+            if(portable)origami_layouts::portable_geometry(candidate.kernel);
+            const auto& kernel=candidate.kernel;
+            if(!portable && impl_->caps.requires_subgroup_size_control && kernel.threads/32>impl_->caps.max_compute_workgroup_subgroups)continue;
+            if(candidate.split_tiles && !impl_->reduction)continue;
+            if(candidate.workspace>options.workspace_limit||candidate.workspace>limits.maxStorageBufferRange||candidate.groups>limits.maxComputeWorkGroupCount[0]||
+               kernel.shared>limits.maxComputeSharedMemorySize||kernel.threads>limits.maxComputeWorkGroupInvocations||kernel.threads>limits.maxComputeWorkGroupSize[0]||
+               (candidate.split_tiles&&(uint64_t(g.m)*g.n+255)/256>limits.maxComputeWorkGroupCount[0]))continue;
+            double score=portable?origami_layouts::portable_score(candidate,options.warm_cache):origami_layouts::score(problem,candidate,options.warm_cache);
+            if(score<best_score || (score==best_score&&best&&candidate.id<best->id)){best=&candidate;best_score=score;}
+        }
+        if(best || portable)break;
+        // A usable matrix device may still lack a legal tile for this GEMM.
+        portable=true;
     }
     if(a>limits.maxStorageBufferRange||b>limits.maxStorageBufferRange||c>limits.maxStorageBufferRange||!best)
         throw Error(Status::unsupported_operation,"no legal kernel within shape, descriptor and workspace limits");
     auto p=std::make_shared<detail::Plan>();p->context=impl_;p->problem=g;p->selection=*best;
-    p->info={best->kernel.id,impl_->caps.family,best->kernel.tm,best->kernel.tn,best->kernel.depth_u,best->groups,best->split_tiles,best->workspace,a,b,c,!tn || impl_->caps.extrapolated_profile,impl_->caps.matrix_size};
+    p->info={best->kernel.id,portable?"portable-vulkan":impl_->caps.family,best->kernel.tm,best->kernel.tn,best->kernel.depth_u,best->groups,best->split_tiles,best->workspace,a,b,c,portable || !tn || impl_->caps.extrapolated_profile,portable?4u:impl_->caps.matrix_size};
     std::lock_guard<std::mutex> guard(impl_->mutex);
     auto found=impl_->pipelines.find(best->kernel.id);
     if(found==impl_->pipelines.end()){
-        auto pipeline=tn?impl_->pipeline(tn_code,sizeof(tn_code),best):impl_->pipeline(nt_code,sizeof(nt_code),best);
+        auto pipeline=portable?impl_->pipeline(portable_code,sizeof(portable_code),best,!tn):
+                      tn?impl_->pipeline(tn_code,sizeof(tn_code),best):impl_->pipeline(nt_code,sizeof(nt_code),best);
         try{found=impl_->pipelines.emplace(best->kernel.id,pipeline).first;}
         catch(...){vkDestroyPipeline(impl_->attach.device,pipeline,nullptr);throw;}
     }

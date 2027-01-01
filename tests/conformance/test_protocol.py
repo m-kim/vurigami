@@ -43,8 +43,8 @@ class ProtocolTests(unittest.TestCase):
         for invalid in [dict(matrix_a=1,matrix_b=1),dict(matrix_c=0,matrix_result=0),
                         dict(matrix_stages=0),dict(matrix_k=16),dict(saturating=True)]:
             caps=self.matrix_request(dict(small,**invalid))['result']
-            self.assertFalse(caps['supported'])
-            self.assertEqual(caps['matrix_size'],0)
+            self.assertTrue(caps['supported'])
+            self.assertEqual(caps['matrix_size'],4)
 
     def test_matrix_pipelines(self):
         for orientation in ['TN','NT']:
@@ -80,10 +80,27 @@ class ProtocolTests(unittest.TestCase):
     def test_variable_subgroup_requirements(self):
         caps=dict(subgroup_size=64,subgroup_size_control=True)
         for invalid in [dict(min_subgroup_size=64),dict(required_size_stages=0)]:
-            self.assertFalse(self.matrix_request(dict(caps,**invalid))['result']['supported'])
+            self.assertEqual(self.matrix_request(dict(caps,**invalid))['result']['matrix_size'],4)
         g=dict(m=32,n=32,k=8192,orientation='TN')
-        self.assertEqual(self.matrix_request(caps,op='plan',problem=g)['status'],'invalid_argument')
+        self.assertEqual(self.matrix_request(caps,op='plan',problem=g)['result']['matrix_size'],4)
         self.assertTrue(self.matrix_request(caps)['result']['requires_subgroup_size_control'])
+
+    def test_portable_fallback(self):
+        for orientation in ['TN','NT']:
+            for caps,k in [({'cooperative_matrix_extension':False},576),({},16)]:
+                # The second case has matrix support but no legal matrix tile.
+                g=dict(m=192,n=32,k=k,orientation=orientation)
+                r=self.matrix_request(caps,op='record',problem=g)
+                self.assertEqual(r['status'],'ok',r)
+                plan=r['result']['plan']
+                self.assertEqual(plan['matrix_size'],4)
+                self.assertEqual(plan['family'],'portable-vulkan')
+                self.assertEqual(bool(plan['split_tiles']),k==576)
+                gemm=[e for e in r['audit']['events'] if e['kind']=='pipeline'][-1]
+                self.assertEqual(gemm['shader'],'portable')
+                self.assertFalse(gemm['full_subgroups'])
+                self.assertEqual(gemm['required_size'],0)
+                self.assertEqual(gemm['specialization'][6:],[plan['m']*plan['n']//16,int(orientation=='NT'),4])
 
     def test_exact_request_ids(self):
         ids=['with spaces','with\nnewline','quote"slash\\','\u03bb\U0001f4d0',18446744073709551615]

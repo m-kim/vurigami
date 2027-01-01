@@ -29,6 +29,9 @@ const uint32_t tn[]={
 const uint32_t nt[]={
 #include "nt_spv.inc"
 };
+const uint32_t portable[]={
+#include "portable_spv.inc"
+};
 const uint32_t reduce[]={
 #include "reduce_spv.inc"
 };
@@ -61,7 +64,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorSetLayout(VkDevice,const VkDesc
 VKAPI_ATTR void VKAPI_CALL vkDestroyDescriptorSetLayout(VkDevice,VkDescriptorSetLayout h,const VkAllocationCallbacks*){LOCK;mock::call("destroy_descriptor_layout");mock::destroy(mock::id(h),"descriptor_layout");}
 VKAPI_ATTR VkResult VKAPI_CALL vkCreatePipelineLayout(VkDevice,const VkPipelineLayoutCreateInfo* p,const VkAllocationCallbacks*,VkPipelineLayout* out){LOCK;if(mock::call("create_pipeline_layout"))return VK_ERROR_OUT_OF_HOST_MEMORY;*out=mock::handle<VkPipelineLayout>(mock::create("pipeline_layout"));mock::event(test::Json::Object{{"kind","pipeline_layout"},{"push_bytes",p->pPushConstantRanges[0].size}});return VK_SUCCESS;}
 VKAPI_ATTR void VKAPI_CALL vkDestroyPipelineLayout(VkDevice,VkPipelineLayout h,const VkAllocationCallbacks*){LOCK;mock::call("destroy_pipeline_layout");mock::destroy(mock::id(h),"pipeline_layout");}
-VKAPI_ATTR VkResult VKAPI_CALL vkCreateShaderModule(VkDevice,const VkShaderModuleCreateInfo* p,const VkAllocationCallbacks*,VkShaderModule* out){LOCK;if(mock::call("create_shader"))return VK_ERROR_OUT_OF_HOST_MEMORY;auto h=mock::create("shader");*out=mock::handle<VkShaderModule>(h);mock::shaders[h]=p->codeSize==sizeof(mock::tn)&&!std::memcmp(p->pCode,mock::tn,p->codeSize)?"TN":p->codeSize==sizeof(mock::nt)&&!std::memcmp(p->pCode,mock::nt,p->codeSize)?"NT":p->codeSize==sizeof(mock::reduce)&&!std::memcmp(p->pCode,mock::reduce,p->codeSize)?"reduce":"unknown";return VK_SUCCESS;}
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateShaderModule(VkDevice,const VkShaderModuleCreateInfo* p,const VkAllocationCallbacks*,VkShaderModule* out){LOCK;if(mock::call("create_shader"))return VK_ERROR_OUT_OF_HOST_MEMORY;auto h=mock::create("shader");*out=mock::handle<VkShaderModule>(h);mock::shaders[h]=p->codeSize==sizeof(mock::tn)&&!std::memcmp(p->pCode,mock::tn,p->codeSize)?"TN":p->codeSize==sizeof(mock::nt)&&!std::memcmp(p->pCode,mock::nt,p->codeSize)?"NT":p->codeSize==sizeof(mock::reduce)&&!std::memcmp(p->pCode,mock::reduce,p->codeSize)?"reduce":p->codeSize==sizeof(mock::portable)&&!std::memcmp(p->pCode,mock::portable,p->codeSize)?"portable":"unknown";return VK_SUCCESS;}
 VKAPI_ATTR void VKAPI_CALL vkDestroyShaderModule(VkDevice,VkShaderModule h,const VkAllocationCallbacks*){LOCK;mock::call("destroy_shader");mock::destroy(mock::id(h),"shader");}
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateComputePipelines(VkDevice,VkPipelineCache cache,uint32_t n,const VkComputePipelineCreateInfo* p,const VkAllocationCallbacks*,VkPipeline* out){LOCK;bool fail=mock::call("create_pipeline");for(uint32_t i=0;i<n;++i){out[i]=(!fail||mock::config.flag("partial_pipeline",false))?mock::handle<VkPipeline>(mock::create("pipeline")):VK_NULL_HANDLE;test::Json values=test::Json::Array{};if(p[i].stage.pSpecializationInfo){const auto& s=*p[i].stage.pSpecializationInfo;for(uint32_t j=0;j<s.mapEntryCount;++j){uint32_t value;std::memcpy(&value,static_cast<const unsigned char*>(s.pData)+s.pMapEntries[j].offset,4);std::get<test::Json::Array>(values.value).push_back(value);}}
  auto* size=static_cast<const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo*>(p[i].stage.pNext);

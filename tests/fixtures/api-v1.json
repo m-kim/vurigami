@@ -216,7 +216,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -237,7 +239,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -253,7 +260,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -274,7 +283,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -290,7 +304,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -311,7 +327,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -327,7 +348,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -348,7 +371,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -365,7 +393,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -387,7 +417,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -403,7 +438,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -424,7 +461,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -440,7 +482,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -461,7 +505,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -477,7 +526,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -498,7 +549,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -514,7 +570,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -535,7 +593,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -551,7 +614,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -572,7 +637,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -588,7 +658,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -609,7 +681,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -625,7 +702,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -646,7 +725,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -662,7 +746,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -683,7 +769,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -699,7 +790,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -720,7 +813,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -736,7 +834,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -757,7 +857,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -773,7 +878,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -794,7 +901,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -810,7 +922,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -831,7 +945,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -847,7 +966,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -868,7 +989,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -884,7 +1010,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -905,7 +1033,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -921,7 +1054,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -942,7 +1077,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -958,7 +1098,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -979,7 +1121,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -995,7 +1142,9 @@
       "expect": {
         "status": "ok",
         "result": {
-          "supported": false
+          "supported": true,
+          "family": "portable-vulkan",
+          "matrix_size": 4
         }
       }
     },
@@ -1016,7 +1165,12 @@
         }
       },
       "expect": {
-        "status": "unsupported_device"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -1105,7 +1259,12 @@
         }
       },
       "expect": {
-        "status": "invalid_argument"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -1123,7 +1282,12 @@
         }
       },
       "expect": {
-        "status": "invalid_argument"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -1141,7 +1305,12 @@
         }
       },
       "expect": {
-        "status": "invalid_argument"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -1159,7 +1328,12 @@
         }
       },
       "expect": {
-        "status": "invalid_argument"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -1177,7 +1351,12 @@
         }
       },
       "expect": {
-        "status": "invalid_argument"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {
@@ -1195,7 +1374,12 @@
         }
       },
       "expect": {
-        "status": "invalid_argument"
+        "status": "ok",
+        "result": {
+          "family": "portable-vulkan",
+          "matrix_size": 4,
+          "extrapolated": true
+        }
       }
     },
     {

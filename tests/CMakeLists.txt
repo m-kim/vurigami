@@ -65,7 +65,7 @@ if(VURIGAMI_GPU_TESTS)
     vurigami_configure_target(vurigami_gpu_adapter)
     add_test(NAME vurigami_gpu_shaders COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/conformance/gpu.py"
-        --adapter $<TARGET_FILE:vurigami_gpu_adapter>
+        --vulkan --adapter $<TARGET_FILE:vurigami_gpu_adapter>
         --report "${Vurigami_BINARY_DIR}/gpu-conformance.json"
     )
     set_tests_properties(vurigami_gpu_shaders PROPERTIES LABELS gpu TIMEOUT 900)

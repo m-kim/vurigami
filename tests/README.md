@@ -79,7 +79,7 @@ invariants intact. Do not regenerate expected results silently during a test run
 
 ## Execute the actual shaders
 
-Vulkan GPU tests are opt-in and require a [compatible FP16/FP32 cooperative matrix device](../backends/vulkan/README.md).
+Vulkan GPU tests are opt-in and require a [Vulkan 1.2 compute device](../backends/vulkan/README.md).
 Install the Khronos validation layer for the validation run:
 
 ```sh
@@ -90,7 +90,9 @@ VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
   ctest --test-dir build/gpu-tests -L gpu --output-on-failure
 ```
 
-The numerical adapter executes all 46 embedded GEMM configurations in whole-tile
+For the portable 4×4 path the adapter runs 56 cases across 18 configurations,
+including TN and NT tile crossings, and checks 231,424 output elements.
+For cooperative matrices the adapter executes all 46 GEMM configurations in whole-tile
 and split-tile modes, including the shared reduction shader. Dense random inputs
 and special values bring the suite to 110 cases, each executed twice. It checks
 4,966,400 final output elements, input immutability, allocation guards and padded
@@ -99,7 +101,7 @@ The second execution's output is compared against the reference. A separate publ
 API GPU test exercises 12 operations with 24 independent bindings.
 
 The GPU adapter also speaks JSON Lines, so a port can run
-`python3 tests/conformance/gpu.py --adapter /path/to/gpu-adapter` against
+`python3 tests/conformance/gpu.py --vulkan --adapter /path/to/gpu-adapter` against
 the same numerical contract. Raw FP16 input and FP32 output bit patterns keep
 NaNs/infinities representable without nonstandard JSON numbers. See
 [numerics-v1.json](fixtures/numerics-v1.json) for tolerances. The finite tolerance

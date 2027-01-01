@@ -15,7 +15,7 @@ VULKAN_MUTATIONS=[
  ('operand-bindings','backends/vulkan/src/vulkan.cpp','views{bindings.b,bindings.a,bindings.c,bindings.workspace}','views{bindings.a,bindings.b,bindings.c,bindings.workspace}'),
  ('output-alias','backends/vulkan/src/vulkan.cpp','require(!overlaps(0,2)&&!overlaps(1,2),','require(true,'),
  ('streamk-reduction','backends/vulkan/src/vulkan.cpp','if(s.split_tiles){','if(false){'),
- ('full-subgroups','backends/vulkan/src/vulkan.cpp','if(plan)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;','if(false)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;'),
+ ('full-subgroups','backends/vulkan/src/vulkan.cpp','if(plan && !portable)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;','if(false)ci.stage.flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;'),
  ('push-dimensions','backends/vulkan/src/vulkan.cpp','uint32_t push[]{g.n,g.m,g.k,','uint32_t push[]{g.m,g.n,g.k,'),
  ('descriptor-lifetime','backends/vulkan/src/vulkan.cpp','~Invocation(){if(pool)vkDestroyDescriptorPool','~Invocation(){if(false)vkDestroyDescriptorPool'),
  ('streamk-boundary','core/src/tn/model.cpp','const auto pos=W*i/g;','const auto pos=(W*i+1)/g;'),

@@ -12,7 +12,7 @@ def main():
     p.add_argument('--spirv-val',default='spirv-val')
     args=p.parse_args();root=Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory() as folder:
-        for name in ['tn','nt','reduce']:
+        for name in ['tn','nt','portable','reduce']:
             binary=Path(folder)/(name+'.spv')
             subprocess.run([args.glslang,'-V','--target-env','vulkan1.2',str(root/'shaders'/(name+'.comp')),'-o',str(binary)],check=True)
             subprocess.run([args.spirv_val,'--target-env','vulkan1.2',str(binary)],check=True)

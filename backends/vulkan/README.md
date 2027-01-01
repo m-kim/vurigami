@@ -14,6 +14,14 @@ macrotiles per orientation. Only the 16×16×16 TN profile on NVIDIA
 `10de:1f15` (SM75, RTX 2060 Mobile) is calibrated. Other devices, 8×8×8 and
 NT use extrapolated rankings, flagged by `PlanInfo::extrapolated_profile`.
 
+The portable Vulkan 1.2 compute path uses packed FP16 inputs, FP32 vectors
+and a 4×4 output block per invocation. It shares WebGPU's nine tile geometries
+per orientation, 16-wide K steps and Stream-K scheduling. It needs no optional
+matrix, subgroup or FP16 features. It runs when hardware support or enabled
+features are missing, or when no cooperative tile fits a particular GEMM.
+The query reports the preferred device path. Check `plan.info().matrix_size`
+for the actual selection (4, 8 or 16). A 4 indicates the software tile size.
+
 ## Build and install
 
 Run from the repository root (CMake 3.23+):
@@ -52,7 +60,8 @@ shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
 1. Call `origami::query(instance, physical_device)` before logical-device
    creation. An unsupported result includes a reason and can route to another
    implementation.
-2. Enable `VK_KHR_cooperative_matrix` and these device features:
+2. For portable compute, leave `AttachInfo::enabled` empty. To use a supported
+   16×16×16 or 8×8×8 matrix, enable `VK_KHR_cooperative_matrix` and these features:
    `cooperativeMatrix`, `shaderFloat16`, `storageBuffer16BitAccess`,
    `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, and `computeFullSubgroups`.
    On Vulkan 1.2 also enable `VK_EXT_subgroup_size_control`; Vulkan 1.3 promotes
@@ -69,9 +78,10 @@ shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
 ```cpp
 #include <origami/vulkan.hpp>
 
-auto caps = origami::query(instance, physical);
-origami::Context context({instance, physical, device,
-                         {true, true, true, true, true, true, caps.requires_subgroup_size_control}, pipeline_cache});
+// Populate this from the features enabled when creating the device.
+// An empty declaration selects the portable 4x4 path.
+origami::EnabledFeatures enabled{};
+origami::Context context({instance, physical, device, enabled, pipeline_cache});
 // Public column-major TN: A stored K x M, B stored K x N, C stored M x N.
 origami::Gemm description{M, N, K, lda, ldb, ldc, origami::Orientation::TN};
 auto plan = context.prepare(description, origami::PrepareOptions{32 * 1024 * 1024, false});

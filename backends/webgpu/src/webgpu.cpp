@@ -1,6 +1,6 @@
 #include <origami/webgpu.hpp>
 #include "backend.hpp"
-#include "portable.hpp"
+#include <origami/core/portable.hpp>
 #include "shaders.hpp"
 #include "shader_source.hpp"
 #include <algorithm>
@@ -190,14 +190,14 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT};
     const bool matrix=impl_->caps.subgroup_matrix;
     const bool direct=!matrix && options.portable_direct;
-    auto candidates=matrix?origami_layouts::enumerate(problem):detail::portable_plans(problem);const auto& l=impl_->limits;
+    auto candidates=matrix?origami_layouts::enumerate(problem):origami_layouts::portable_plans(problem);const auto& l=impl_->limits;
     const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
     for(const auto& p:candidates){
         auto k=p.kernel;
         if(direct && p.groups!=p.tiles)continue;
-        if(!matrix)detail::portable_geometry(k,direct);
+        if(!matrix)origami_layouts::portable_geometry(k,direct);
         if(p.workspace>options.workspace_limit||p.workspace>l.maxStorageBufferBindingSize||p.groups>l.maxComputeWorkgroupsPerDimension||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||(p.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))continue;
-        double score=matrix?origami_layouts::score(problem,p,options.warm_cache):detail::portable_score(p,options.warm_cache);
+        double score=matrix?origami_layouts::score(problem,p,options.warm_cache):origami_layouts::portable_score(p,options.warm_cache);
         if(score<best_score||(score==best_score&&best&&p.id<best->id)){best=&p;best_score=score;}
     }
     if(!best)throw Error(Status::unsupported_operation,"no legal kernel within shape, workspace and enabled device limits");

@@ -39,8 +39,11 @@ def buffers(p,fill_a,fill_b):
         for q in range(k):b[col*p['ldb']+q if tn else q*p['ldb']+col]=fill_b(col,q)
     return a,b
 
-def requests():
+def requests(portable=False):
     catalog=spec.catalog()
+    if portable:
+        catalog=[dict(id=f'{o}_m{m}n{n}k16_w1x1',m=m,n=n,depth_u=16,wave_m=1,wave_n=1,threads=m*n//16)
+                 for o in ('TN','NT') for m in (16,32,64) for n in (16,32,64)]
     for kernel in catalog:
         p=problem(kernel);m,n,k=(p[x] for x in ['m','n','k'])
         row=[(i%7-3)/8 for i in range(m)];col=[(i%5-2)/4 for i in range(n)]
@@ -51,7 +54,19 @@ def requests():
             groups=4 if mode=='whole_tiles' else 3
             yield dict(id=f'{kernel["id"]}/{mode}',problem=p,kernel=kernel,plan=plan(p,kernel,groups),a_f16_bits=a,b_f16_bits=b,repeats=CONFIG['repeats']),expected
     for orientation in ['TN','NT']:
-        kernel=next(k for k in catalog if k['id']==f'{orientation}_m32n16k64_w1x1')
+        if portable:
+            kernel=next(k for k in catalog if k['id']==f'{orientation}_m32n32k16_w1x1')
+            p=problem(kernel,multiplier=1,k=576)
+            p['m']=192
+            p['ldc']=199
+            if orientation=='NT':p['lda']=200
+            # Group 5 owns blocks [33,40) and crosses into a zero tile at 36.
+            a,b=buffers(p,lambda r,q:h(float(r<32)),lambda c,q:h(1))
+            expected=[576.0 if r<32 else 0.0 for c in range(p['n']) for r in range(p['m'])]
+            yield dict(id=f'{orientation}/tile_boundary',problem=p,kernel=kernel,plan=plan(p,kernel,32),
+                       a_f16_bits=a,b_f16_bits=b,repeats=2),expected
+        depth=16 if portable else 64
+        kernel=next(k for k in catalog if k['id']==f'{orientation}_m32n16k{depth}_w1x1')
         p=problem(kernel,multiplier=1,k=128);p['n']=32
         if orientation=='NT':p['ldb']=48
         for seed in CONFIG['dense_seeds']:
@@ -77,14 +92,19 @@ def verify(response,request,expected):
 
 def main():
     if not __debug__:raise SystemExit('Run conformance without Python -O/PYTHONOPTIMIZE; assertions are test checks.')
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--adapter',required=True);parser.add_argument('--report',type=Path);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--vulkan',action='store_true');parser.add_argument('--adapter',required=True);parser.add_argument('--report',type=Path);args=parser.parse_args()
     log=args.report.with_suffix('.stderr.txt') if args.report else Path('gpu-adapter.stderr.txt')
     log.parent.mkdir(parents=True,exist_ok=True)
     results=[];started=time.monotonic()
     with log.open('w') as stderr:
         process=subprocess.Popen([args.adapter],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         try:
-            for request,expected in requests():
+            portable=False
+            if args.vulkan:
+                process.stdin.write(json.dumps(dict(protocol=1,id='caps',op='capabilities'))+'\n')
+                process.stdin.flush()
+                portable=json.loads(process.stdout.readline())['result']['matrix_size']==4
+            for request,expected in requests(portable):
                 timer=threading.Timer(180,process.kill);timer.start()
                 try:
                     request.update(protocol=1,op='gemm')
@@ -99,8 +119,9 @@ def main():
         finally:
             if process.poll() is None:process.kill();process.wait()
     diagnostics=log.read_text();assert not any(x in diagnostics for x in ['Validation Error','VUID-','SYNC-HAZARD']),diagnostics[-3000:]
-    assert len({x['kernel'] for x in results})==46
-    report=dict(protocol=1,status='PASS',cases=len(results),shader_configurations=46,repeats=2,
+    configurations=18 if portable else 46
+    assert len({x['kernel'] for x in results})==configurations
+    report=dict(protocol=1,status='PASS',cases=len(results),shader_configurations=configurations,repeats=2,
                 checked_output_elements=sum(x['elements'] for x in results),seconds=round(time.monotonic()-started,3),
                 validation_layer=os.environ.get('VK_INSTANCE_LAYERS',''),synchronization_validation=os.environ.get('VK_LAYER_VALIDATE_SYNC')=='1',cases_detail=results)
     if args.report:args.report.write_text(json.dumps(report,indent=2)+'\n')

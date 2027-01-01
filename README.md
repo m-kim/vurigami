@@ -11,11 +11,11 @@ is a performance marker to measure, not a guarantee. WebGPU has its own compiler
 and performance characteristics; Vulkan parity is a reference measurement.
 
 The original NVIDIA SM75 family (10de:1f15, RTX 2060 Mobile) has 23 configurations
-per orientation. Vulkan selects 16×16×16 or 8×8×8 FP16/FP32 cooperative matrices
-from the driver’s advertised capabilities. WebGPU also has a portable tiled WGSL family for browsers such
-as Chrome on macOS. Both support aligned column-major TN/NT GEMMs with FP16
-inputs and FP32 accumulation and output. The portable path requires no optional
-WebGPU features. See [WebGPU selection and limits](backends/webgpu/README.md).
+per orientation. Vulkan and WebGPU prefer 16×16×16 or 8×8×8 subgroup matrices
+and share a portable 4×4 tile selector for devices without matrix features.
+Both support aligned column-major TN/NT GEMMs with FP16 inputs and FP32
+accumulation and output. See [Vulkan selection and limits](backends/vulkan/README.md)
+and [WebGPU selection and limits](backends/webgpu/README.md).
 
 The [browser benchmark site](site/README.md) runs a fixed ten-case GEMM suite
 through the existing C++/Wasm library, displays local results and downloads JSON.

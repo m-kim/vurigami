@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace origami::webgpu::detail {
+namespace origami_layouts {
 inline void portable_geometry(origami_layouts::Kernel& k,bool direct=false) {
     k.threads = k.tm*k.tn/16;
     k.shared = direct ? 0 : (k.tm+k.tn)*16*sizeof(float);
