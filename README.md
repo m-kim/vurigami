@@ -26,14 +26,14 @@ kernel requirements still apply; broader vendor/family support is incremental.
 
 | Directory | CMake target | Responsibility |
 |---|---|---|
-| [core](core/README.md) | `Origami::Core` | Catalogue, ranking and Stream-K partition/workspace calculations |
-| [backends/vulkan](backends/vulkan/README.md) | `Origami::Vulkan` | Vulkan device checks, embedded SPIR-V and command recording |
-| [backends/webgpu](backends/webgpu/README.md) | `Origami::WebGPU` | WebGPU device checks, WGSL and command recording |
+| [core](core/README.md) | `Vurigami::Core` | Catalogue, ranking and Stream-K partition/workspace calculations |
+| [backends/vulkan](backends/vulkan/README.md) | `Vurigami::Vulkan` | Vulkan device checks, embedded SPIR-V and command recording |
+| [backends/webgpu](backends/webgpu/README.md) | `Vurigami::WebGPU` | WebGPU device checks, WGSL and command recording |
 | [tests](tests/README.md) | — | Shared mathematical oracles and backend conformance |
 | [site](site/README.md) | `vurigami_benchmark_site` | Browser benchmark, result contract and Cloudflare API |
 
 Both backends share Stream-K planning. Portable WGSL has its own cost model.
-The Vulkan API retains `origami::`; WebGPU uses `origami::webgpu::`, allowing both
+The Vulkan API uses `vurigami::`; WebGPU uses `vurigami::webgpu::`, allowing both
 backends to link into one native application.
 
 ## Build
@@ -91,12 +91,13 @@ and [repository integration checks](docs/integration.md).
 Installed consumers link only the components they need:
 
 ```cmake
-find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
-target_link_libraries(my_application PRIVATE Origami::Vulkan)
+find_package(Vurigami 0.1 CONFIG REQUIRED COMPONENTS Vulkan)
+target_link_libraries(my_application PRIVATE Vurigami::Vulkan)
 ```
 
-Use `OrigamiCore` / `Origami::Core` or `OrigamiWebGPU` / `Origami::WebGPU` for the
-other components. Backend packages resolve their core dependency automatically.
+The `Vurigami` package provides `Core`, `Vulkan` and `WebGPU` components.
+Omit `COMPONENTS` to load all installed backends. Both backends bring in
+`Vurigami::Core` automatically.
 The application owns allocation, submission, external synchronization and resource
 lifetimes. The optional [pinned llama.cpp adapter](backends/vulkan/adapters/llama.cpp/README.md)
 remains specific to Vulkan.

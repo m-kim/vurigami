@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace origami {
+namespace vurigami {
 enum class Status { unsupported_device, unsupported_operation, invalid_argument, vulkan_error };
 class Error : public std::runtime_error {
 public:
@@ -82,4 +82,4 @@ public:
     explicit Context(const AttachInfo&);
     Plan prepare(const Gemm&, const PrepareOptions& = {}) const;
 };
-} // namespace origami
+} // namespace vurigami

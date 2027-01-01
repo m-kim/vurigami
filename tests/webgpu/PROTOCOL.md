@@ -3,8 +3,8 @@
 The shared [version 1 schema](../protocol-v1.schema.json) includes both backend
 error statuses and the WebGPU demo operation. Version 1 retains the original request/result envelope: UTF-8 stdin/stdout, one
 response per request, exact uint64 JSON integers, protocol/id echo and structured
-statuses. Diagnostics go to stderr. The CPU adapter exports `origami_request` in
-Wasm; the GPU adapter exports `origami_gpu_request`. Their browser/Node bridges
+statuses. Diagnostics go to stderr. The CPU adapter exports `vurigami_request` in
+Wasm; the GPU adapter exports `vurigami_gpu_request`. Their browser/Node bridges
 pass JSON text, never implement the GEMM or selector in JavaScript.
 
 See [the Vulkan protocol reference](../PROTOCOL.md) for the original numerical/storage/selector

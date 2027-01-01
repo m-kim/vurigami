@@ -1,9 +1,9 @@
-#include "portable_origami/selector.hpp"
+#include "portable_vurigami/selector.hpp"
 #include <cassert>
 #include <limits>
 #include <stdexcept>
 #include <vector>
-using namespace portable_origami;
+using namespace portable_vurigami;
 int main(){
  assert(ceil_div(std::numeric_limits<uint64_t>::max(),16)==1152921504606846976ULL);
  assert(ceil_div(17,16)==2);assert(ceil_div(0,16)==0);assert(matrix_count(64,64,32)==32);

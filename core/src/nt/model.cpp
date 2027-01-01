@@ -1,8 +1,8 @@
-#include <origami/core/nt/origami_nt.hpp>
+#include <vurigami/core/nt/vurigami_nt.hpp>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-namespace origami_nt {
+namespace vurigami_nt {
 static std::uint64_t cd(std::uint64_t a,std::uint64_t b){return a/b+(a%b!=0);}
 Profile profile(){Profile h{};h.cost={{
 #include "profile.inc"

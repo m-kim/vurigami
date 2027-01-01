@@ -45,8 +45,8 @@ Tests additionally require Python 3.9+ (standard library only); disable them wit
 Consumers use the installed package:
 
 ```cmake
-find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
-target_link_libraries(my_application PRIVATE Origami::Vulkan)
+find_package(Vurigami 0.1 CONFIG REQUIRED COMPONENTS Vulkan)
+target_link_libraries(my_application PRIVATE Vurigami::Vulkan)
 ```
 
 Set `CMAKE_PREFIX_PATH` to the installation prefix. A consumer that already
@@ -57,7 +57,7 @@ shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
 
 ## Integration contract
 
-1. Call `origami::query(instance, physical_device)` before logical-device
+1. Call `vurigami::query(instance, physical_device)` before logical-device
    creation. An unsupported result includes a reason and can route to another
    implementation.
 2. For portable compute, leave `AttachInfo::enabled` empty. To use a supported
@@ -76,15 +76,15 @@ shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
    compute-capable command buffer, outside a render pass. Submit normally.
 
 ```cpp
-#include <origami/vulkan.hpp>
+#include <vurigami/vulkan.hpp>
 
 // Populate this from the features enabled when creating the device.
 // An empty declaration selects the portable 4x4 path.
-origami::EnabledFeatures enabled{};
-origami::Context context({instance, physical, device, enabled, pipeline_cache});
+vurigami::EnabledFeatures enabled{};
+vurigami::Context context({instance, physical, device, enabled, pipeline_cache});
 // Public column-major TN: A stored K x M, B stored K x N, C stored M x N.
-origami::Gemm description{M, N, K, lda, ldb, ldc, origami::Orientation::TN};
-auto plan = context.prepare(description, origami::PrepareOptions{32 * 1024 * 1024, false});
+vurigami::Gemm description{M, N, K, lda, ldb, ldc, vurigami::Orientation::TN};
+auto plan = context.prepare(description, vurigami::PrepareOptions{32 * 1024 * 1024, false});
 auto invocation = plan.bind({a_view, b_view, c_view, workspace_view});
 // Record application's input dependencies first.
 invocation.record(command_buffer);
@@ -138,7 +138,7 @@ command buffers require the application's normal external synchronization.
   bounded by the attached device's `maxStorageBufferRange`. Large tensors may
   require application-level decomposition beyond this prototype.
 
-`origami::Error` supplies a `Status`. Applications can handle
+`vurigami::Error` supplies a `Status`. Applications can handle
 `unsupported_device`/`unsupported_operation` as fallback decisions. Invalid
 buffer descriptions and Vulkan failures have distinct status values.
 
@@ -151,7 +151,7 @@ existing GPU conversion shader before the FP16 GEMM; weights stay in place.
 Unsupported shapes, quantized operations and decode retain the existing paths.
 The first integration keeps llama.cpp's existing fallback shader catalog.
 
-Run `build/release/backends/vulkan/examples/origami_vulkan_example` explicitly on the supported GPU. It
+Run `build/release/backends/vulkan/examples/vurigami_vulkan_example` explicitly on the supported GPU. It
 checks TN/NT, padded layouts, nonzero offsets, NaN-poisoned output, CPU references,
 guards, immutable bindings, workspace budgets and Stream-K reduction.
 The [language-neutral conformance suite](../../tests/README.md) runs 1,137 CPU behavioral

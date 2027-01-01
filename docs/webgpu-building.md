@@ -39,7 +39,7 @@ A custom toolchain can use `emcmake cmake -S . -B build/custom-wasm` with
 `-DEMDAWNWEBGPU_PORT=/path/to/emdawnwebgpu_pkg/emdawnwebgpu.port.py`. Native and
 Wasm outputs need separate build trees.
 
-## Native Dawn and installed packages
+## Native Dawn and the installed package
 
 ```sh
 python3 tools/webgpu/bootstrap.py --native-only
@@ -58,12 +58,12 @@ for another compatible SDK. `webgpu-coverage`, `webgpu-sanitizers` and `webgpu-g
 provide instrumentation and optional physical GPU checks. The `combined` preset
 builds Vulkan and WebGPU in one native tree.
 
-Consumers use `find_package(OrigamiWebGPU 0.1 CONFIG REQUIRED)` and link
-`Origami::WebGPU`; `Origami::Core` resolves transitively. The WebGPU API is in
-`origami::webgpu`, so it can coexist with Vulkan in one process.
+Consumers use `find_package(Vurigami 0.1 CONFIG REQUIRED COMPONENTS WebGPU)` and link
+`Vurigami::WebGPU`; `Vurigami::Core` resolves transitively. The WebGPU API is in
+`vurigami::webgpu`, so it can coexist with Vulkan in one process.
 
 Installed Emscripten consumers must set `EMDAWNWEBGPU_PORT` to the same pinned
-bindings package. Set `OrigamiWebGPU_DIR` and `OrigamiCore_DIR` explicitly if
+bindings package. Set `Vurigami_DIR` explicitly if
 Emscripten's package search rules exclude the installation prefix. Build-machine
 port paths are excluded from the installed target. JavaScript bindings participate
 in the application's final link and are not embedded in the static archive.

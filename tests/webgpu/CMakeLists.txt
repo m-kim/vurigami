@@ -1,12 +1,12 @@
-add_executable(origami_test_adapter adapters/cpp.cpp support/mock_webgpu.cpp)
-target_include_directories(origami_test_adapter PRIVATE
+add_executable(vurigami_webgpu_test_adapter adapters/cpp.cpp support/mock_webgpu.cpp)
+target_include_directories(vurigami_webgpu_test_adapter PRIVATE
     support "${Vurigami_SOURCE_DIR}/tests/support" "${Vurigami_SOURCE_DIR}/backends/webgpu/src")
-target_link_libraries(origami_test_adapter PRIVATE Origami::WebGPU Threads::Threads)
-vurigami_configure_target(origami_test_adapter)
+target_link_libraries(vurigami_webgpu_test_adapter PRIVATE Vurigami::WebGPU Threads::Threads)
+vurigami_configure_target(vurigami_webgpu_test_adapter)
 if(EMSCRIPTEN)
-    target_link_options(origami_test_adapter PRIVATE
-        -sMODULARIZE -sEXPORT_NAME=createOrigamiTests -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,node
-        "-sEXPORTED_FUNCTIONS=['_main','_origami_request','_malloc','_free']"
+    target_link_options(vurigami_webgpu_test_adapter PRIVATE
+        -sMODULARIZE -sEXPORT_NAME=createVurigamiTests -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web,node
+        "-sEXPORTED_FUNCTIONS=['_main','_vurigami_request','_malloc','_free']"
         "-sEXPORTED_RUNTIME_METHODS=['ccall','lengthBytesUTF8','stringToUTF8','UTF8ToString']")
     list(GET CMAKE_CROSSCOMPILING_EMULATOR 0 NODE_EXECUTABLE)
     configure_file(wasm_adapter.sh.in wasm_adapter @ONLY)
@@ -15,7 +15,7 @@ if(EMSCRIPTEN)
     set(adapter "${CMAKE_CURRENT_BINARY_DIR}/wasm_adapter")
     set(mode --wasm)
 else()
-    set(adapter $<TARGET_FILE:origami_test_adapter>)
+    set(adapter $<TARGET_FILE:vurigami_webgpu_test_adapter>)
 endif()
 add_test(NAME webgpu_conformance COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/conformance/run.py" ${mode}
@@ -29,7 +29,7 @@ set_tests_properties(webgpu_bootstrap PROPERTIES LABELS "cpu;webgpu" TIMEOUT 30)
 
 add_executable(webgpu_timing_test timing.cpp)
 target_include_directories(webgpu_timing_test PRIVATE "${Vurigami_SOURCE_DIR}/tools/webgpu")
-target_link_libraries(webgpu_timing_test PRIVATE Origami::Core)
+target_link_libraries(webgpu_timing_test PRIVATE Vurigami::Core)
 vurigami_configure_target(webgpu_timing_test)
 add_test(NAME webgpu_timing COMMAND webgpu_timing_test)
 set_tests_properties(webgpu_timing PROPERTIES LABELS "cpu;webgpu" TIMEOUT 30)

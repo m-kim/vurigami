@@ -1,5 +1,5 @@
-#include <origami/core/layouts.hpp>
+#include <vurigami/core/layouts.hpp>
 int main() {
-    return origami_layouts::kernels(origami_layouts::Orientation::TN).size() != 23
-        || origami_layouts::kernels(origami_layouts::Orientation::NT).size() != 23;
+    return vurigami_layouts::kernels(vurigami_layouts::Orientation::TN).size() != 23
+        || vurigami_layouts::kernels(vurigami_layouts::Orientation::NT).size() != 23;
 }

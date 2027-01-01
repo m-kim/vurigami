@@ -2,7 +2,7 @@
 
 The math/storage/partition oracles, all 20 selector snapshots and numerical input
 protocol are shared with the Vulkan tests under `tests/conformance` and
-`tests/fixtures`. Both backends link the same `Origami::Core` sources. The Vulkan
+`tests/fixtures`. Both backends link the same `Vurigami::Core` sources. The Vulkan
 API fixture remains at `tests/fixtures/api-v1.json`; the WebGPU-specific fixture
 is `tests/webgpu/fixtures/api-v1.json`. The backend adapters observe their actual
 API calls and retain distinct resource/synchronization checks.
@@ -58,7 +58,7 @@ browser profile. Native GPU tests use the same numerical corpus:
 ```sh
 cmake --preset webgpu-gpu
 cmake --build --preset webgpu-gpu -j 4
-ORIGAMI_ALLOW_NVIDIA_F16_WORKAROUND=1 ctest --preset webgpu-gpu
+VURIGAMI_ALLOW_NVIDIA_F16_WORKAROUND=1 ctest --preset webgpu-gpu
 ```
 
 The override is needed on the recorded driver, not a universal requirement.
@@ -71,7 +71,7 @@ match on this device. Finite tolerance and permitted subnormal flushing remain i
 
 ```sh
 python3 tests/webgpu/conformance/run.py --export-requests build/requests.jsonl
-build/webgpu-native/tests/webgpu/origami_test_adapter < build/requests.jsonl > build/responses.jsonl
+build/webgpu-native/tests/webgpu/vurigami_webgpu_test_adapter < build/requests.jsonl > build/responses.jsonl
 python3 tests/webgpu/conformance/run.py --responses build/responses.jsonl
 ```
 

@@ -14,9 +14,9 @@ def build(build_dir,output):
     output=output.resolve();build_dir=build_dir.resolve()
     # Never allow cleanup to remove sources or build inputs.
     if output!=SITE/'dist':raise ValueError('Output must be site/dist')
-    assets={name:build_dir/'tools/webgpu'/name for name in ['origami_webgpu_bench.js','origami_webgpu_bench.wasm']}
+    assets={name:build_dir/'tools/webgpu'/name for name in ['vurigami_webgpu_bench.js','vurigami_webgpu_bench.wasm']}
     for p in assets.values():
-        if not p.is_file():raise FileNotFoundError(f'{p}: build origami_webgpu_bench with the wasm preset first')
+        if not p.is_file():raise FileNotFoundError(f'{p}: build vurigami_webgpu_bench with the wasm preset first')
     licenses=[ROOT/'LICENSE',ROOT/'backends/webgpu/LICENSE.NVIDIA',SITE/'licenses/DAWN.txt',SITE/'licenses/EMSCRIPTEN.txt']
     source_paths=[ROOT/'CMakeLists.txt',ROOT/'CMakePresets.json',SITE/'build.py',SITE/'suite.json',SITE/'worker.mjs',SITE/'package.json',SITE/'package-lock.json',*licenses]
     source_paths.extend((SITE/'migrations').glob('*.sql'))

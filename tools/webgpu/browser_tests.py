@@ -85,7 +85,7 @@ def main():
         return body.get('value')
     report=dict(status='FAIL',mode='C++ WebAssembly via Emdawnwebgpu in Chromium',cpu_cases=0,gpu_cases=0,workaround=args.allow_nvidia_f16_workaround)
     started=time.monotonic();session=None
-    with tempfile.TemporaryDirectory(prefix='origami-chromium-') as profile,args.report.with_suffix('.driver.log').open('w') as log:
+    with tempfile.TemporaryDirectory(prefix='vurigami-chromium-') as profile,args.report.with_suffix('.driver.log').open('w') as log:
         environment=dict(os.environ);environment.update(__NV_PRIME_RENDER_OFFLOAD='1',__GLX_VENDOR_LIBRARY_NAME='nvidia',__VK_LAYER_NV_optimus='NVIDIA_only')
         driver=subprocess.Popen([args.chromedriver,f'--port={driver_port}','--allowed-ips=127.0.0.1'],env=environment,stdout=log,stderr=subprocess.STDOUT)
         try:
@@ -104,21 +104,21 @@ def main():
             request('POST',base+'/timeouts',{'script':180000,'pageLoad':180000})
             request('POST',base+'/url',{'url':f'http://127.0.0.1:{server.server_port}/index.html'})
             def execute(script,arguments=None):return request('POST',base+'/execute/async',{'script':script,'args':arguments or []})
-            ready=execute("const done=arguments[arguments.length-1];window.origami.ready.then(()=>done('ready')).catch(e=>done({error:String(e)}));")
+            ready=execute("const done=arguments[arguments.length-1];window.vurigami.ready.then(()=>done('ready')).catch(e=>done({error:String(e)}));")
             assert ready=='ready',ready
             if not args.smoke_only:
                 suite=contract.cases()
                 for case in suite:
                     if case['request']['op']=='parallel_prepare':case['expect']=dict(status='unsupported_operation');case.pop('checks',None)
                 wire=[json.dumps(dict(c['request'],protocol=1,id=c['name'])) for c in suite]
-                responses=execute("const done=arguments[arguments.length-1];(async()=>{try{const result=[];for(const line of arguments[0])result.push(await window.origami.cpu(line));done(result);}catch(e){done({error:String(e)});}})();",[wire])
+                responses=execute("const done=arguments[arguments.length-1];(async()=>{try{const result=[];for(const line of arguments[0])result.push(await window.vurigami.cpu(line));done(result);}catch(e){done({error:String(e)});}})();",[wire])
                 assert isinstance(responses,list),responses
                 assert len(responses)==len(suite)
                 for case,line in zip(suite,responses):contract.verify(case,json.loads(line))
                 report['cpu_cases']=len(suite)
                 print(f'PASS browser C++ Wasm CPU contract: {len(suite)} cases',flush=True)
             def gpu_call(wire):
-                result=execute("const done=arguments[arguments.length-1];window.origami.gpu(arguments[0]).then(done).catch(e=>done(JSON.stringify({status:'transport_error',message:String(e)})));",[json.dumps(wire)])
+                result=execute("const done=arguments[arguments.length-1];window.vurigami.gpu(arguments[0]).then(done).catch(e=>done(JSON.stringify({status:'transport_error',message:String(e)})));",[json.dumps(wire)])
                 return json.loads(result)
             if not args.cpu_only:
 

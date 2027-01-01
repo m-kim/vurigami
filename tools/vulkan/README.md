@@ -1,8 +1,8 @@
 # Direct Vulkan / WebGPU model comparison
 
-`origami_vulkan_bench` calls the production `Origami::Vulkan` API with the same
+`vurigami_vulkan_bench` calls the production `Vurigami::Vulkan` API with the same
 FP16 inputs, CPU sample oracle, guards, automatic selection, workspace budget and
-seven-batch protocol as `origami_webgpu_bench`. Both include all Stream-K producer
+seven-batch protocol as `vurigami_webgpu_bench`. Both include all Stream-K producer
 and reduction work. It allocates device-local operands and initializes them on
 the GPU, avoiding large host allocations or upload timing.
 
@@ -15,12 +15,12 @@ Build all three paths using the pinned local SDKs:
 
 ```sh
 cmake --preset combined -DVURIGAMI_BUILD_BENCHMARKS=ON
-cmake --build --preset combined --target origami_vulkan_bench -j 4
+cmake --build --preset combined --target vurigami_vulkan_bench -j 4
 cmake --preset webgpu-native -DVURIGAMI_BUILD_BENCHMARKS=ON
-cmake --build --preset webgpu-native --target origami_webgpu_bench -j 4
+cmake --build --preset webgpu-native --target vurigami_webgpu_bench -j 4
 source .deps/webgpu/emsdk/emsdk_env.sh
 cmake --preset wasm -DVURIGAMI_BUILD_BENCHMARKS=ON
-cmake --build --preset wasm --target origami_webgpu_bench -j 4
+cmake --build --preset wasm --target vurigami_webgpu_bench -j 4
 ```
 
 For a standalone smoke, without model corpora:

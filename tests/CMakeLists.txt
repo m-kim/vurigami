@@ -5,7 +5,7 @@ set_tests_properties(vurigami_coverage_reporter PROPERTIES LABELS cpu TIMEOUT 30
 if(NOT EMSCRIPTEN)
     add_executable(vurigami_core_adapter core/adapter.cpp)
     target_include_directories(vurigami_core_adapter PRIVATE support)
-    target_link_libraries(vurigami_core_adapter PRIVATE Origami::Core)
+    target_link_libraries(vurigami_core_adapter PRIVATE Vurigami::Core)
     vurigami_configure_target(vurigami_core_adapter)
     add_test(NAME vurigami_core_conformance COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/conformance/run.py" --core
@@ -20,7 +20,7 @@ endif()
 
 if(VURIGAMI_BUILD_VULKAN AND VURIGAMI_BUILD_WEBGPU)
     add_executable(vurigami_combined_contract combined/main.cpp)
-    target_link_libraries(vurigami_combined_contract PRIVATE Origami::Vulkan Origami::WebGPU)
+    target_link_libraries(vurigami_combined_contract PRIVATE Vurigami::Vulkan Vurigami::WebGPU)
     vurigami_configure_target(vurigami_combined_contract)
     add_test(NAME vurigami_combined_contract COMMAND vurigami_combined_contract)
     set_tests_properties(vurigami_combined_contract PROPERTIES LABELS cpu)
@@ -33,16 +33,16 @@ find_package(Threads REQUIRED)
 
 set(library_source_dir "${Vurigami_SOURCE_DIR}/backends/vulkan")
 
-add_executable(origami_contract contract.cpp)
-target_link_libraries(origami_contract PRIVATE Origami::Vulkan)
-vurigami_configure_target(origami_contract)
-add_test(NAME origami_contract COMMAND origami_contract)
+add_executable(vurigami_contract contract.cpp)
+target_link_libraries(vurigami_contract PRIVATE Vurigami::Vulkan)
+vurigami_configure_target(vurigami_contract)
+add_test(NAME vurigami_contract COMMAND vurigami_contract)
 
 add_executable(vurigami_test_adapter adapters/cpp.cpp support/mock_vulkan.cpp)
 target_include_directories(vurigami_test_adapter PRIVATE
     support "${library_source_dir}/src"
 )
-target_link_libraries(vurigami_test_adapter PRIVATE Origami::Vulkan Threads::Threads)
+target_link_libraries(vurigami_test_adapter PRIVATE Vurigami::Vulkan Threads::Threads)
 vurigami_configure_target(vurigami_test_adapter)
 
 add_test(NAME vurigami_conformance COMMAND "${Python3_EXECUTABLE}"
@@ -54,14 +54,14 @@ add_test(NAME vurigami_oracles_and_protocol COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/conformance/test_protocol.py"
     $<TARGET_FILE:vurigami_test_adapter>
 )
-set_tests_properties(origami_contract vurigami_oracles_and_protocol PROPERTIES LABELS cpu TIMEOUT 60)
+set_tests_properties(vurigami_contract vurigami_oracles_and_protocol PROPERTIES LABELS cpu TIMEOUT 60)
 
 if(VURIGAMI_GPU_TESTS)
     add_executable(vurigami_gpu_adapter adapters/gpu.cpp)
     target_include_directories(vurigami_gpu_adapter PRIVATE
         support "${library_source_dir}/examples" "${library_source_dir}/src"
     )
-    target_link_libraries(vurigami_gpu_adapter PRIVATE Origami::Vulkan)
+    target_link_libraries(vurigami_gpu_adapter PRIVATE Vurigami::Vulkan)
     vurigami_configure_target(vurigami_gpu_adapter)
     add_test(NAME vurigami_gpu_shaders COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/conformance/gpu.py"
@@ -69,6 +69,6 @@ if(VURIGAMI_GPU_TESTS)
         --report "${Vurigami_BINARY_DIR}/gpu-conformance.json"
     )
     set_tests_properties(vurigami_gpu_shaders PROPERTIES LABELS gpu TIMEOUT 900)
-    add_test(NAME vurigami_gpu_public_api COMMAND origami_vulkan_example)
+    add_test(NAME vurigami_gpu_public_api COMMAND vurigami_vulkan_example)
     set_tests_properties(vurigami_gpu_public_api PROPERTIES LABELS gpu TIMEOUT 180)
 endif()

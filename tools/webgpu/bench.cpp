@@ -16,7 +16,7 @@ struct Buffer {
         WGPUBufferDescriptor d=WGPU_BUFFER_DESCRIPTOR_INIT;d.size=total;d.usage=usage;
         demo::expect(total<=app.limits.maxBufferSize,"buffer exceeds enabled maxBufferSize");value=wgpuDeviceCreateBuffer(app.device,&d);demo::expect(value,"buffer allocation");
     }
-    origami::webgpu::BufferView view()const{return {value,offset,bytes};}
+    vurigami::webgpu::BufferView view()const{return {value,offset,bytes};}
     ~Buffer(){if(value){wgpuBufferDestroy(value);wgpuBufferRelease(value);}}
 };
 struct Initializer {
@@ -46,9 +46,9 @@ fn element(i:u32)->f32 {
         auto module=wgpuDeviceCreateShaderModule(app.device,&md);WGPUComputePipelineDescriptor pd=WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;pd.compute.module=module;pd.compute.entryPoint={"main",4};
         pipeline=wgpuDeviceCreateComputePipeline(app.device,&pd);wgpuShaderModuleRelease(module);demo::expect(pipeline,"initializer pipeline");layout=wgpuComputePipelineGetBindGroupLayout(pipeline,0);
     }
-    void fill(Buffer& buffer,const origami::webgpu::Gemm& g,unsigned role){
+    void fill(Buffer& buffer,const vurigami::webgpu::Gemm& g,unsigned role){
         uint32_t groups=uint32_t((buffer.total/4+255)/256),gx=std::min(groups,app.limits.maxComputeWorkgroupsPerDimension);
-        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,g.orientation==origami::webgpu::Orientation::TN?1u:0u,gx};
+        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,g.orientation==vurigami::webgpu::Orientation::TN?1u:0u,gx};
         WGPUBufferDescriptor d=WGPU_BUFFER_DESCRIPTOR_INIT;d.size=sizeof(params);d.usage=WGPUBufferUsage_Uniform;d.mappedAtCreation=true;auto uniform=wgpuDeviceCreateBuffer(app.device,&d);
         auto mapped=wgpuBufferGetMappedRange(uniform,0,sizeof(params));demo::expect(mapped,"initializer uniform");std::memcpy(mapped,params,sizeof(params));wgpuBufferUnmap(uniform);
         std::array<WGPUBindGroupEntry,2> entries{};for(auto& e:entries)e=WGPU_BIND_GROUP_ENTRY_INIT;entries[0].binding=0;entries[0].buffer=buffer.value;entries[0].size=buffer.total;entries[1].binding=1;entries[1].buffer=uniform;entries[1].size=sizeof(params);
@@ -68,7 +68,7 @@ std::vector<uint8_t> map(demo::App& app,Buffer& buffer){
 struct Timer {
     demo::App& app;WGPUQuerySet queries=nullptr;Buffer resolve,readback;std::array<uint64_t,4> last_ticks{};
     explicit Timer(demo::App& a):app(a),resolve(a,32,WGPUBufferUsage_QueryResolve|WGPUBufferUsage_CopySrc,false),readback(a,32,WGPUBufferUsage_MapRead|WGPUBufferUsage_CopyDst,false){if(!app.gpu_timestamps)return;WGPUQuerySetDescriptor d=WGPU_QUERY_SET_DESCRIPTOR_INIT;d.type=WGPUQueryType_Timestamp;d.count=4;queries=wgpuDeviceCreateQuerySet(app.device,&d);demo::expect(queries,"timestamp query set");}
-    std::pair<uint64_t,double> measure(const origami::webgpu::Invocation* invocation,unsigned repetitions,bool host=false){
+    std::pair<uint64_t,double> measure(const vurigami::webgpu::Invocation* invocation,unsigned repetitions,bool host=false){
         auto begin=Clock::now();auto encoder=wgpuDeviceCreateCommandEncoder(app.device,nullptr);
         if(host || !queries){
             if(invocation)for(unsigned i=0;i<repetitions;i++)invocation->record(encoder);
@@ -91,10 +91,10 @@ struct Timer {
 };
 struct SampleMismatch : std::runtime_error {
     bool portable;
-    SampleMismatch(const origami::webgpu::PlanInfo& info,const std::string& message)
+    SampleMismatch(const vurigami::webgpu::PlanInfo& info,const std::string& message)
         :std::runtime_error(message),portable(info.family=="portable-wgsl"){}
 };
-Json check(const origami::webgpu::PlanInfo& info,const char* phase,demo::App& app,const origami::webgpu::Gemm& g,Buffer& a,Buffer& b,Buffer& c,Buffer& scratch){
+Json check(const vurigami::webgpu::PlanInfo& info,const char* phase,demo::App& app,const vurigami::webgpu::Gemm& g,Buffer& a,Buffer& b,Buffer& c,Buffer& scratch){
     struct Slice {uint32_t row,col,count;};std::vector<Slice> slices;uint32_t seed=0x56555249;
     auto next=[&](){seed=1664525u*seed+1013904223u;return seed;};unsigned count=std::min(32u,g.m);uint64_t bytes=0;
     for(unsigned i=0;i<64;i++){uint32_t row=i==0?0:i==1?g.m-count:next()%(g.m-count+1),col=i==0?0:i==1?g.n-1:next()%g.n;slices.push_back({row,col,count});bytes+=4*count;}
@@ -119,8 +119,8 @@ Json check(const origami::webgpu::PlanInfo& info,const char* phase,demo::App& ap
     }
     return Json::Object{{"checked_elements",checked},{"guards_ok",true},{"max_absolute_error",maximum_abs},{"max_scaled_error",maximum_relative}};
 }
-Json trial(demo::App& app,Initializer& init,origami::webgpu::Context& context,Timer& timer,const Json& r,bool direct){
-    auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";origami::webgpu::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?origami::webgpu::Orientation::TN:origami::webgpu::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
+Json trial(demo::App& app,Initializer& init,vurigami::webgpu::Context& context,Timer& timer,const Json& r,bool direct){
+    auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";vurigami::webgpu::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?vurigami::webgpu::Orientation::TN:vurigami::webgpu::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
     auto begin=Clock::now();auto plan=context.prepare(g,{r.integer("workspace_limit",33554432),false,direct});double prepare_us=us(Clock::now()-begin);auto info=plan.info();
     uint64_t required=info.a_bytes+info.b_bytes+info.c_bytes+std::max<uint64_t>(4,info.workspace_bytes)+2048;
     if(required>r.integer("memory_limit",uint64_t(3.5*1024*1024*1024)))return Json::Object{{"status","excluded"},{"reason","single-bank memory budget"},{"required_bytes",required}};
@@ -157,7 +157,7 @@ Json trial(demo::App& app,Initializer& init,origami::webgpu::Context& context,Ti
     init.fill(c,g,2);measure(1);auto after=check(info,"after",app,g,a,b,c,scratch);
     return Json::Object{{"status","measured"},{"kernel",info.kernel},{"family",info.family},{"tile_m",info.tile_m},{"tile_n",info.tile_n},{"depth_u",info.depth_u},{"groups",info.groups},{"split_tiles",info.split_tiles},{"workspace_bytes",info.workspace_bytes},{"allocated_bytes",required},{"extrapolated_profile",info.extrapolated_profile},{"prepare_us",prepare_us},{"repetitions",repetitions},{"samples_us",samples},{"timing",host?"host":"gpu"},{host?"measured_host_ns":"measured_gpu_ns",measured_ns},{"window_ns",raw},{"timestamp_ticks_ns",ticks},{"host_batch_us_per_invocation",host_samples},{"correctness_before",before},{"correctness_after",after}};
 }
-Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& context,Timer& timer,const Json& r){
+Json benchmark(demo::App& app,Initializer& init,vurigami::webgpu::Context& context,Timer& timer,const Json& r){
     try{return trial(app,init,context,timer,r,false);}
     catch(const SampleMismatch& first){
         if(!first.portable)throw;
@@ -172,7 +172,7 @@ Json benchmark(demo::App& app,Initializer& init,origami::webgpu::Context& contex
     }
 }
 std::string exchange(const std::string& line){
-    static std::unique_ptr<demo::App> app;static std::unique_ptr<Initializer> init;static std::unique_ptr<origami::webgpu::Context> context;static std::unique_ptr<Timer> timer;
+    static std::unique_ptr<demo::App> app;static std::unique_ptr<Initializer> init;static std::unique_ptr<vurigami::webgpu::Context> context;static std::unique_ptr<Timer> timer;
     Json response=Json::Object{{"status","ok"}};
     try{auto r=Json::parse(line);if(r.has("id"))response["id"]=r.at("id");
         if(!app){app=std::make_unique<demo::App>(true,2ULL<<30,r.flag("allow_host_timing",false));init=std::make_unique<Initializer>(*app);context=app->create_context();timer=std::make_unique<Timer>(*app);}
@@ -184,10 +184,10 @@ std::string exchange(const std::string& line){
         }else {demo::expect(r.at("op").string()=="benchmark","unsupported benchmark op");response["result"]=benchmark(*app,*init,*context,*timer,r);}
     }catch(const bench::TimerResolutionError& e){
         response["status"]="timer_unavailable";response["message"]=e.what();
-    }catch(const origami::webgpu::Error& e){response["status"]=e.status==origami::webgpu::Status::unsupported_operation?"unsupported_operation":e.status==origami::webgpu::Status::unsupported_device?"unsupported_device":"webgpu_error";response["message"]=e.what();}
+    }catch(const vurigami::webgpu::Error& e){response["status"]=e.status==vurigami::webgpu::Status::unsupported_operation?"unsupported_operation":e.status==vurigami::webgpu::Status::unsupported_device?"unsupported_device":"webgpu_error";response["message"]=e.what();}
     catch(const std::exception& e){response["status"]="benchmark_error";response["message"]=e.what();}
     return response.dump();
 }
 }
-extern "C" const char* origami_bench_request(const char* line){static std::string result;result=exchange(line);return result.c_str();}
+extern "C" const char* vurigami_bench_request(const char* line){static std::string result;result=exchange(line);return result.c_str();}
 int main(){std::string line;while(std::getline(std::cin,line))std::cout<<exchange(line)<<std::endl;}

@@ -26,7 +26,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--build',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--minimum-lines',type=float,default=95)
     args=p.parse_args();build=args.build.resolve();files=[]
     with tempfile.TemporaryDirectory(prefix='vurigami-gcov-') as directory:
-        notes=sorted(note for directory in build.rglob('CMakeFiles') for directory in directory.iterdir() if directory.name in ['origami_vulkan.dir','origami_webgpu.dir','origami_core.dir'] for note in directory.rglob('*.gcno'))
+        notes=sorted(note for directory in build.rglob('CMakeFiles') for directory in directory.iterdir() if directory.name in ['vurigami_vulkan.dir','vurigami_webgpu.dir','vurigami_core.dir'] for note in directory.rglob('*.gcno'))
         for index,note in enumerate(notes):
             destination=Path(directory)/str(index);destination.mkdir()
             subprocess.run(['gcov','--json-format','--branch-probabilities','--branch-counts',str(note)],cwd=destination,check=True,stdout=subprocess.DEVNULL)

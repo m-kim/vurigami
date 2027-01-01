@@ -1,44 +1,44 @@
 {
-  "description": "Isolated library extraction; historical experiment sources remain unchanged. NT selector coefficients remain extrapolated and unfitted.",
+  "description": "Historical extraction checksums with normalized names. The source path manifest retains the original experiment paths. NT selector coefficients remain extrapolated and unfitted.",
   "files": {
     "src/internal/tn/model.cpp": {
-      "source": "origami_large/src/model.cpp",
+      "source": "Historical TN extraction",
       "sha256": "3f779113ea76fef385687800eb51c3d7b6752a325741ba9dc6e75e8444c4009d"
     },
-    "src/internal/tn/origami_sk.hpp": {
-      "source": "origami_large/include/origami_sk.hpp",
+    "src/internal/tn/vurigami_sk.hpp": {
+      "source": "Historical TN extraction",
       "sha256": "5d5b89a2cbc4771d72accbad90635b11edfd29f1697ff8fc04630196f83c2237"
     },
     "src/internal/tn/profile.inc": {
-      "source": "origami_large/include/profile.inc",
+      "source": "Historical TN extraction",
       "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
     },
     "shaders/tn.comp": {
-      "source": "origami_large/shaders/main.comp",
+      "source": "Historical TN extraction",
       "sha256": "996d585ef29b9b3dc3bc4e6f106ab9a8c081a80af5e523dcf05476930e9366c5"
     },
     "src/internal/nt/model.cpp": {
-      "source": "origami_nt/src/model.cpp",
+      "source": "Historical NT extraction",
       "sha256": "3396e3804fddbaf65edc9131336f08218b5938ac3cd593d82b80c814d9117dfc"
     },
-    "src/internal/nt/origami_nt.hpp": {
-      "source": "origami_nt/include/origami_nt.hpp",
+    "src/internal/nt/vurigami_nt.hpp": {
+      "source": "Historical NT extraction",
       "sha256": "2cb6fc0f2c34f5bc7b872b775513b4c9095d03b652c8ad09ef97915f643df860"
     },
     "src/internal/nt/profile.inc": {
-      "source": "origami_nt/include/profile.inc",
+      "source": "Historical NT extraction",
       "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
     },
     "shaders/nt.comp": {
-      "source": "origami_nt/shaders/main.comp",
+      "source": "Historical NT extraction",
       "sha256": "aae71c8a1bb3fa805b13b8592646d2d2ee36c3ddb30ee3e29ae10cd056525d7c"
     },
     "shaders/reduce.comp": {
-      "source": "origami_large/shaders/reduce.comp",
+      "source": "Historical TN extraction",
       "sha256": "0ed90814ff1de9c36d710e53e337c6fff4d90e4d5d1c459f5c54c8da89433f66"
     },
     "src/internal/layouts.hpp": {
-      "source": "origami_layouts/include/origami_layouts.hpp",
+      "source": "Historical shared extraction",
       "sha256": "391a17b2b3c822a7f806a79d359d8f9a7a02679ffaf14668dabbb30e6943f1b6"
     },
     "src/tn_spv.inc": {
@@ -50,7 +50,7 @@
       "binary_sha256": "58c9f91cb3609a21a76bf5120afc358180f5993848d9b00514d9e51b30ea1497"
     },
     "src/reduce_spv.inc": {
-      "source": "build/origami-large/reduce.spv",
+      "source": "Historical TN extraction",
       "binary_sha256": "40af166b0aa4619c841be3ccc6ef59cde009b43537b62e97a5a2bd685c08a3eb"
     },
     "shaders/portable.comp": {
@@ -61,5 +61,6 @@
       "source": "shaders/portable.comp",
       "binary_sha256": "ffc5b4aea70379c755c0af9c4547b9687f97aa70ff62f30f0531b432fb9a060f"
     }
-  }
+  },
+  "source_path_manifest": "5d4c8c753e207a9f9112ee5935256442221b97ca:backends/vulkan/provenance.json"
 }

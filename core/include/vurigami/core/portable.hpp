@@ -1,10 +1,10 @@
 #pragma once
-#include <origami/core/layouts.hpp>
+#include <vurigami/core/layouts.hpp>
 #include <algorithm>
 #include <cmath>
 
-namespace origami_layouts {
-inline void portable_geometry(origami_layouts::Kernel& k,bool direct=false) {
+namespace vurigami_layouts {
+inline void portable_geometry(vurigami_layouts::Kernel& k,bool direct=false) {
     k.threads = k.tm*k.tn/16;
     k.shared = direct ? 0 : (k.tm+k.tn)*16*sizeof(float);
     k.id = (direct ? "portable_direct_" : "portable_") + k.id;
@@ -12,8 +12,8 @@ inline void portable_geometry(origami_layouts::Kernel& k,bool direct=false) {
 
 // Reuse the core partition and scratch calculations. A single 16-wide
 // scheduling step matches the staging loop, independent of subgroup width.
-inline std::vector<origami_layouts::Plan> portable_plans(const origami_layouts::Problem& p) {
-    std::vector<origami_layouts::Plan> plans;
+inline std::vector<vurigami_layouts::Plan> portable_plans(const vurigami_layouts::Problem& p) {
+    std::vector<vurigami_layouts::Plan> plans;
     for (unsigned m : {16u,32u,64u}) for (unsigned n : {16u,32u,64u}) {
         if (p.m%m || p.n%n || p.k%16) continue;
         const uint64_t tiles = uint64_t(p.m/m)*(p.n/n);
@@ -23,16 +23,16 @@ inline std::vector<origami_layouts::Plan> portable_plans(const origami_layouts::
         for (unsigned target : {0u,32u,64u}) {
             if (target && (target<=tiles || target>work)) continue;
             const unsigned groups=target?target:unsigned(tiles);
-            if (p.orientation==origami_layouts::Orientation::TN) {
-                origami_sk::Plan plan;
-                if (origami_sk::make_plan({p.n,p.m,p.k,p.ldb,p.lda,p.ldc}, {},
+            if (p.orientation==vurigami_layouts::Orientation::TN) {
+                vurigami_sk::Plan plan;
+                if (vurigami_sk::make_plan({p.n,p.m,p.k,p.ldb,p.lda,p.ldc}, {},
                                           {"portable",n,m,16,1,1},groups,plan))
-                    plans.push_back(origami_layouts::view_plan(plan,p.orientation));
+                    plans.push_back(vurigami_layouts::view_plan(plan,p.orientation));
             } else {
-                origami_nt::Plan plan;
-                if (origami_nt::make_plan({p.n,p.m,p.k,p.ldb,p.lda,p.ldc}, {},
+                vurigami_nt::Plan plan;
+                if (vurigami_nt::make_plan({p.n,p.m,p.k,p.ldb,p.lda,p.ldc}, {},
                                           {"portable",n,m,16,1,1},groups,plan))
-                    plans.push_back(origami_layouts::view_plan(plan,p.orientation));
+                    plans.push_back(vurigami_layouts::view_plan(plan,p.orientation));
             }
         }
     }
@@ -41,7 +41,7 @@ inline std::vector<origami_layouts::Plan> portable_plans(const origami_layouts::
 
 // Relative cost only. Estimate input traffic, idle lanes in the final wave
 // of workgroups and extra FP32 writes/reads for split tiles.
-inline double portable_score(const origami_layouts::Plan& p,bool warm) {
+inline double portable_score(const vurigami_layouts::Plan& p,bool warm) {
     const auto& k=p.kernel;
     const double area=double(k.tm)*k.tn;
     const double steps=double(p.tiles)*p.iterations;

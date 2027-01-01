@@ -9,7 +9,7 @@ execution environment and should not be labeled as the direct Vulkan backend.
 [WebGPU performance notes](../../docs/webgpu-performance.md) describe packed
 vector staging, generated matrix fragments and the 80% median-throughput gate.
 
-The optional `origami_webgpu_bench` target uses the public C++ WebGPU library in
+The optional `vurigami_webgpu_bench` target uses the public C++ WebGPU library in
 native Dawn or WebAssembly/Chromium. It measures isolated model-shaped GEMMs,
 with synthetic FP16 inputs and FP32 accumulation/output. The existing core,
 profiles, shaders and automatic selections are unchanged.
@@ -18,10 +18,10 @@ From the repository root, after installing the pinned dependencies:
 
 ```sh
 cmake --preset webgpu-native -DVURIGAMI_BUILD_BENCHMARKS=ON
-cmake --build --preset webgpu-native --target origami_webgpu_bench -j 4
+cmake --build --preset webgpu-native --target vurigami_webgpu_bench -j 4
 source .deps/webgpu/emsdk/emsdk_env.sh
 cmake --preset wasm -DVURIGAMI_BUILD_BENCHMARKS=ON
-cmake --build --preset wasm --target origami_webgpu_bench -j 4
+cmake --build --preset wasm --target vurigami_webgpu_bench -j 4
 python3 tools/webgpu/model_bench.py --engine browser --output results/webgpu-models/browser
 python3 tools/webgpu/model_bench.py --engine dawn --output results/webgpu-models/dawn
 python3 tools/webgpu/report_models.py --results results/webgpu-models

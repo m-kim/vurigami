@@ -1,5 +1,5 @@
-#include <origami/vulkan.hpp>
-#include <origami/core/portable.hpp>
+#include <vurigami/vulkan.hpp>
+#include <vurigami/core/portable.hpp>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -8,7 +8,7 @@
 #include <mutex>
 #include <vector>
 
-namespace origami {
+namespace vurigami {
 namespace {
 void check(VkResult result, const char* action) {
     if(result!=VK_SUCCESS) throw Error(Status::vulkan_error,std::string(action)+": VkResult "+std::to_string(result));
@@ -130,7 +130,7 @@ struct Context {
         if(layout)vkDestroyPipelineLayout(attach.device,layout,nullptr);
         if(descriptors)vkDestroyDescriptorSetLayout(attach.device,descriptors,nullptr);
     }
-    VkPipeline pipeline(const uint32_t* code,size_t bytes,const origami_layouts::Plan* plan,bool transpose=false){
+    VkPipeline pipeline(const uint32_t* code,size_t bytes,const vurigami_layouts::Plan* plan,bool transpose=false){
         const bool portable=code==portable_code;
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};mi.codeSize=bytes;mi.pCode=code;
         VkShaderModule module;check(vkCreateShaderModule(attach.device,&mi,nullptr,&module),"create shader module");
@@ -155,7 +155,7 @@ struct Plan {
     std::shared_ptr<Context> context;
     Gemm problem;
     PlanInfo info;
-    origami_layouts::Plan selection;
+    vurigami_layouts::Plan selection;
     VkPipeline pipeline=VK_NULL_HANDLE;
 };
 struct Invocation {
@@ -199,24 +199,24 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     if(uint64_t(tn?g.m:g.k)*g.lda>UINT32_MAX||uint64_t(tn?g.n:g.k)*g.ldb>UINT32_MAX||uint64_t(g.n)*g.ldc>UINT32_MAX)
         throw Error(Status::unsupported_operation,"operation exceeds 32-bit shader indexing");
     const auto a=extent(tn?g.m:g.k,g.lda,2),b=extent(tn?g.n:g.k,g.ldb,2),c=extent(g.n,g.ldc,4);
-    auto o=tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT;
-    origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,o};
+    auto o=tn?vurigami_layouts::Orientation::TN:vurigami_layouts::Orientation::NT;
+    vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,o};
     const auto& limits=impl_->properties.limits;
-    const origami_layouts::Plan* best=nullptr;
-    std::vector<origami_layouts::Plan> candidates;
+    const vurigami_layouts::Plan* best=nullptr;
+    std::vector<vurigami_layouts::Plan> candidates;
     bool portable=impl_->caps.matrix_size==4;
     for(;;){
-        candidates=portable?origami_layouts::portable_plans(problem):origami_layouts::enumerate(problem);
+        candidates=portable?vurigami_layouts::portable_plans(problem):vurigami_layouts::enumerate(problem);
         double best_score=std::numeric_limits<double>::infinity();
         for(auto& candidate:candidates){
-            if(portable)origami_layouts::portable_geometry(candidate.kernel);
+            if(portable)vurigami_layouts::portable_geometry(candidate.kernel);
             const auto& kernel=candidate.kernel;
             if(!portable && impl_->caps.requires_subgroup_size_control && kernel.threads/32>impl_->caps.max_compute_workgroup_subgroups)continue;
             if(candidate.split_tiles && !impl_->reduction)continue;
             if(candidate.workspace>options.workspace_limit||candidate.workspace>limits.maxStorageBufferRange||candidate.groups>limits.maxComputeWorkGroupCount[0]||
                kernel.shared>limits.maxComputeSharedMemorySize||kernel.threads>limits.maxComputeWorkGroupInvocations||kernel.threads>limits.maxComputeWorkGroupSize[0]||
                (candidate.split_tiles&&(uint64_t(g.m)*g.n+255)/256>limits.maxComputeWorkGroupCount[0]))continue;
-            double score=portable?origami_layouts::portable_score(candidate,options.warm_cache):origami_layouts::score(problem,candidate,options.warm_cache);
+            double score=portable?vurigami_layouts::portable_score(candidate,options.warm_cache):vurigami_layouts::score(problem,candidate,options.warm_cache);
             if(score<best_score || (score==best_score&&best&&candidate.id<best->id)){best=&candidate;best_score=score;}
         }
         if(best || portable)break;
@@ -279,4 +279,4 @@ void Invocation::record(VkCommandBuffer command) const {
         vkCmdDispatch(command,uint32_t((uint64_t(g.m)*g.n+255)/256),1,1);
     }
 }
-} // namespace origami
+} // namespace vurigami

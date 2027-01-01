@@ -21,7 +21,7 @@ def main():
     if platform.system()!='Linux' or platform.machine() not in ('x86_64','amd64'):
         raise SystemExit('This packaging helper currently targets Linux x86_64; the library can be built separately with CMake.')
     out=options.output.resolve();out.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='origami-library-') as directory:
+    with tempfile.TemporaryDirectory(prefix='vurigami-library-') as directory:
         task=Path(directory);source=task/'source';build=task/'build';stage=task/'stage';relocated=task/'relocated'
         source.mkdir()
         for directory in ['backends','core','tests','cmake','docs']:
@@ -45,10 +45,10 @@ def main():
             linked=subprocess.check_output(['ldd',str(task/'consumer-build/installed_consumer')],text=True)
             assert 'libvulkan.so' in linked and 'libcuda' not in linked and 'libcublas' not in linked
             log.write(linked)
-        binary=out/'origami-vulkan-0.1.0-linux-x86_64.tar.gz'
-        with tarfile.open(binary,'w:gz') as tar:tar.add(relocated,arcname='origami-vulkan-0.1.0')
-        sources=out/'origami-vulkan-0.1.0-source.tar.gz'
-        with tarfile.open(sources,'w:gz') as tar:tar.add(source,arcname='origami-vulkan-0.1.0-source')
+        binary=out/'vurigami-vulkan-0.1.0-linux-x86_64.tar.gz'
+        with tarfile.open(binary,'w:gz') as tar:tar.add(relocated,arcname='vurigami-vulkan-0.1.0')
+        sources=out/'vurigami-vulkan-0.1.0-source.tar.gz'
+        with tarfile.open(sources,'w:gz') as tar:tar.add(source,arcname='vurigami-vulkan-0.1.0-source')
         artifacts={p.name:dict(bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in [binary,sources]}
         result=dict(status='PASS',standalone_build=True,relocated_installed_consumer=True,cuda_dependency=False,shader_compiler_dependency=False,
                     platform='Linux x86_64; binary archive uses the current C++ toolchain; use source archive on other toolchains',artifacts=artifacts)

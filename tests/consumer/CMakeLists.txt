@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.23)
-project(OrigamiInstalledConsumer LANGUAGES CXX)
-find_package(OrigamiVulkan 0.1 CONFIG REQUIRED)
+project(VurigamiInstalledConsumer LANGUAGES CXX)
+find_package(Vurigami 0.1 CONFIG REQUIRED COMPONENTS Vulkan)
 add_executable(installed_consumer main.cpp)
-target_link_libraries(installed_consumer PRIVATE Origami::Vulkan)
+target_link_libraries(installed_consumer PRIVATE Vurigami::Vulkan)

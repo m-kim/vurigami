@@ -1,6 +1,6 @@
 # C++ WebGPU API
 
-Include `<origami/webgpu.hpp>` and link `Origami::WebGPU`. The same C++ source is
+Include `<vurigami/webgpu.hpp>` and link `Vurigami::WebGPU`. The same C++ source is
 compiled natively against Dawn and to WebAssembly through Emdawnwebgpu. No Vulkan
 header, Vulkan command buffer or Vulkan SPIR-V is part of this port.
 

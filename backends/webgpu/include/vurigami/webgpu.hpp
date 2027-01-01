@@ -4,7 +4,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-namespace origami::webgpu {
+namespace vurigami::webgpu {
 enum class Status { unsupported_device, unsupported_operation, invalid_argument, webgpu_error };
 class Error : public std::runtime_error { public: Status status; Error(Status s,const std::string& m):std::runtime_error(m),status(s){} };
 enum class Orientation { TN, NT };

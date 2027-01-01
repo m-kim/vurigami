@@ -13,14 +13,14 @@ prototype; they are not cross-device or performance guarantees.
 | Graph coverage | Direct/split GEMMs, FP16/FP32 activation inputs, unsupported-shape fallback and decode |
 | Vulkan core and synchronization validation | Zero errors in the final library and graph runs |
 | Standalone distribution | Build outside the experiment workspace and relocated installed-consumer test passed |
-| Full SmolLM2-135M F16 smoke | 621 Origami dispatches across four shapes and three selected configurations |
+| Full SmolLM2-135M F16 smoke | 621 Vurigami dispatches across four shapes and three selected configurations |
 
 The complete-model test used context 256, batch/microbatch 32, greedy sampling
 and eight requested output tokens for one repeated-story prompt. Generated text
-differed between Origami-enabled and disabled runs. The adapter rounds FP32
+differed between Vurigami-enabled and disabled runs. The adapter rounds FP32
 activations to FP16 before GEMM and uses FP32 accumulation/output. The test
 establishes integration and execution, not full-model numerical equivalence or
-quality. The reference was llama.cpp's own Vulkan KHR path with Origami disabled;
+quality. The reference was llama.cpp's own Vulkan KHR path with Vurigami disabled;
 it was not a cuBLASLt/CUTLASS performance comparison.
 
 The pinned llama.cpp integration requires `GGML_VK_DISABLE_COOPMAT2=1` for the
@@ -88,8 +88,8 @@ the source distribution.
 The maintained build now starts at the repository root and requires CMake 3.23+.
 Tests live in `tests/`; the library and example have their own target definitions.
 Debug, Release, coverage, sanitizer and physical GPU configure/build/test presets
-are checked in. The public CMake package remains `OrigamiVulkan` with target
-`Origami::Vulkan`.
+are checked in. The CMake package is `Vurigami` with target
+`Vurigami::Vulkan`.
 
 After migration, Debug/Release CPU conformance, saved-response replay, all eight
 semantic mutations, sanitizer/leak checks and the 110-case GPU suite passed again.

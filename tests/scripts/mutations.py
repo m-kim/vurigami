@@ -37,7 +37,7 @@ WEBGPU_MUTATIONS=[
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--cmake-arg',action='append',default=[]);p.add_argument('--report',type=Path,required=True);p.add_argument('--jobs',type=int,default=2);p.add_argument('--backend',choices=['vulkan','webgpu'],default='vulkan');args=p.parse_args()
     mutations=VULKAN_MUTATIONS if args.backend=='vulkan' else WEBGPU_MUTATIONS
-    adapter='vurigami_test_adapter' if args.backend=='vulkan' else 'origami_test_adapter'
+    adapter='vurigami_test_adapter' if args.backend=='vulkan' else 'vurigami_webgpu_test_adapter'
     subdir='tests' if args.backend=='vulkan' else 'tests/webgpu'
     runner='tests/conformance/run.py' if args.backend=='vulkan' else 'tests/webgpu/conformance/run.py'
     def run(mutation):

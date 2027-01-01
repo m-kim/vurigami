@@ -1,6 +1,6 @@
 #include "mock_vulkan.hpp"
-#include <origami/core/layouts.hpp>
-#include <origami/vulkan.hpp>
+#include <vurigami/core/layouts.hpp>
+#include <vurigami/vulkan.hpp>
 #include <algorithm>
 #include <iostream>
 #include <limits>
@@ -8,48 +8,48 @@
 #include <thread>
 using test::Json;
 namespace {
-Json kernel(const origami_layouts::Kernel& k){return Json::Object{{"id",k.id},{"m",k.tm},{"n",k.tn},{"depth_u",k.depth_u},{"wave_m",k.wm},{"wave_n",k.wn},{"threads",k.threads},{"shared_bytes",k.shared}};}
-Json plan(const origami_layouts::Plan& p){return Json::Object{{"id",p.id},{"kernel",kernel(p.kernel)},{"tiles",p.tiles},{"iterations",p.iterations},{"groups",p.groups},{"slots",p.slots},{"split_tiles",p.split_tiles},{"partial_segments",p.partial_segments},{"workspace_bytes",p.workspace}};}
-Json info(const origami::PlanInfo& p){return Json::Object{{"kernel",p.kernel},{"family",p.family},{"m",p.tile_m},{"n",p.tile_n},{"depth_u",p.depth_u},{"groups",p.groups},{"split_tiles",p.split_tiles},{"workspace_bytes",p.workspace_bytes},{"a_bytes",p.a_bytes},{"b_bytes",p.b_bytes},{"c_bytes",p.c_bytes},{"matrix_size",p.matrix_size},{"extrapolated",p.extrapolated_profile}};}
-origami::Orientation orientation(const Json& r){auto s=r.text("orientation","TN");return s=="TN"?origami::Orientation::TN:s=="NT"?origami::Orientation::NT:static_cast<origami::Orientation>(99);}
-origami::Gemm problem(const Json& r){auto o=orientation(r);uint32_t m=r.at("m").u32(),n=r.at("n").u32(),k=r.at("k").u32();return {m,n,k,(r.has("lda")?r.at("lda").u32():(o==origami::Orientation::TN?k:m)),(r.has("ldb")?r.at("ldb").u32():(o==origami::Orientation::TN?k:n)),(r.has("ldc")?r.at("ldc").u32():m),o};}
-origami_layouts::Orientation layout(const origami::Gemm& g){return g.orientation==origami::Orientation::TN?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT;}
-origami_layouts::Problem shape(const origami::Gemm& g){return {g.m,g.n,g.k,g.lda,g.ldb,g.ldc,layout(g)};}
-origami::AttachInfo attach(const Json& r){origami::AttachInfo a{mock::handle<VkInstance>(1),mock::handle<VkPhysicalDevice>(2),mock::handle<VkDevice>(3),{true,true,true,true,true,true},mock::handle<VkPipelineCache>(r.integer("pipeline_cache",0))};
+Json kernel(const vurigami_layouts::Kernel& k){return Json::Object{{"id",k.id},{"m",k.tm},{"n",k.tn},{"depth_u",k.depth_u},{"wave_m",k.wm},{"wave_n",k.wn},{"threads",k.threads},{"shared_bytes",k.shared}};}
+Json plan(const vurigami_layouts::Plan& p){return Json::Object{{"id",p.id},{"kernel",kernel(p.kernel)},{"tiles",p.tiles},{"iterations",p.iterations},{"groups",p.groups},{"slots",p.slots},{"split_tiles",p.split_tiles},{"partial_segments",p.partial_segments},{"workspace_bytes",p.workspace}};}
+Json info(const vurigami::PlanInfo& p){return Json::Object{{"kernel",p.kernel},{"family",p.family},{"m",p.tile_m},{"n",p.tile_n},{"depth_u",p.depth_u},{"groups",p.groups},{"split_tiles",p.split_tiles},{"workspace_bytes",p.workspace_bytes},{"a_bytes",p.a_bytes},{"b_bytes",p.b_bytes},{"c_bytes",p.c_bytes},{"matrix_size",p.matrix_size},{"extrapolated",p.extrapolated_profile}};}
+vurigami::Orientation orientation(const Json& r){auto s=r.text("orientation","TN");return s=="TN"?vurigami::Orientation::TN:s=="NT"?vurigami::Orientation::NT:static_cast<vurigami::Orientation>(99);}
+vurigami::Gemm problem(const Json& r){auto o=orientation(r);uint32_t m=r.at("m").u32(),n=r.at("n").u32(),k=r.at("k").u32();return {m,n,k,(r.has("lda")?r.at("lda").u32():(o==vurigami::Orientation::TN?k:m)),(r.has("ldb")?r.at("ldb").u32():(o==vurigami::Orientation::TN?k:n)),(r.has("ldc")?r.at("ldc").u32():m),o};}
+vurigami_layouts::Orientation layout(const vurigami::Gemm& g){return g.orientation==vurigami::Orientation::TN?vurigami_layouts::Orientation::TN:vurigami_layouts::Orientation::NT;}
+vurigami_layouts::Problem shape(const vurigami::Gemm& g){return {g.m,g.n,g.k,g.lda,g.ldb,g.ldc,layout(g)};}
+vurigami::AttachInfo attach(const Json& r){vurigami::AttachInfo a{mock::handle<VkInstance>(1),mock::handle<VkPhysicalDevice>(2),mock::handle<VkDevice>(3),{true,true,true,true,true,true},mock::handle<VkPipelineCache>(r.integer("pipeline_cache",0))};
  if(r.has("enabled")){const auto& e=r.at("enabled");a.enabled={e.flag("cooperative_matrix",true),e.flag("shader_float16",true),e.flag("storage_buffer_16bit",true),e.flag("vulkan_memory_model",true),e.flag("vulkan_memory_model_device_scope",true),e.flag("compute_full_subgroups",true),e.flag("subgroup_size_control",false)};}
  if(r.has("handles")){const auto& h=r.at("handles");if(!h.flag("instance",true))a.instance=VK_NULL_HANDLE;if(!h.flag("physical",true))a.physical_device=VK_NULL_HANDLE;if(!h.flag("device",true))a.device=VK_NULL_HANDLE;}
  return a;
 }
-origami::BufferView view(const Json& r,origami::BufferView v){if(r.has("buffer"))v.buffer=mock::handle<VkBuffer>(r.at("buffer").u64());v.offset=r.integer("offset",v.offset);v.bytes=r.integer("bytes",v.bytes);return v;}
-origami::Bindings bindings(const Json& r,const origami::PlanInfo& p){origami::Bindings b{{mock::handle<VkBuffer>(11),256,p.a_bytes},{mock::handle<VkBuffer>(12),256,p.b_bytes},{mock::handle<VkBuffer>(13),256,p.c_bytes},{mock::handle<VkBuffer>(14),256,p.workspace_bytes}};if(r.has("a"))b.a=view(r.at("a"),b.a);if(r.has("b"))b.b=view(r.at("b"),b.b);if(r.has("c"))b.c=view(r.at("c"),b.c);if(r.has("workspace"))b.workspace=view(r.at("workspace"),b.workspace);return b;}
-origami::PrepareOptions options(const Json& r){return {r.integer("workspace_limit",32ULL*1024*1024),r.flag("warm_cache",false)};}
+vurigami::BufferView view(const Json& r,vurigami::BufferView v){if(r.has("buffer"))v.buffer=mock::handle<VkBuffer>(r.at("buffer").u64());v.offset=r.integer("offset",v.offset);v.bytes=r.integer("bytes",v.bytes);return v;}
+vurigami::Bindings bindings(const Json& r,const vurigami::PlanInfo& p){vurigami::Bindings b{{mock::handle<VkBuffer>(11),256,p.a_bytes},{mock::handle<VkBuffer>(12),256,p.b_bytes},{mock::handle<VkBuffer>(13),256,p.c_bytes},{mock::handle<VkBuffer>(14),256,p.workspace_bytes}};if(r.has("a"))b.a=view(r.at("a"),b.a);if(r.has("b"))b.b=view(r.at("b"),b.b);if(r.has("c"))b.c=view(r.at("c"),b.c);if(r.has("workspace"))b.workspace=view(r.at("workspace"),b.workspace);return b;}
+vurigami::PrepareOptions options(const Json& r){return {r.integer("workspace_limit",32ULL*1024*1024),r.flag("warm_cache",false)};}
 template<class ModelProblem,class ModelProfile,class ModelKernel,class ModelPlan>
-bool make(const origami::Gemm& g,const Json& r,ModelProfile h,ModelKernel c,ModelPlan& p){
+bool make(const vurigami::Gemm& g,const Json& r,ModelProfile h,ModelKernel c,ModelPlan& p){
  if(r.has("profile")){auto& v=r.at("profile");h.sm=unsigned(v.integer("compute_units",h.sm));h.shared_wg=v.integer("shared_workgroup",h.shared_wg);}
  if(r.has("kernel")){auto& k=r.at("kernel");c.tm=unsigned(k.integer("n",c.tm));c.tn=unsigned(k.integer("m",c.tn));c.tk=unsigned(k.integer("depth_u",c.tk));c.wm=unsigned(k.integer("wave_n",c.wm));c.wn=unsigned(k.integer("wave_m",c.wn));}
  return make_plan(ModelProblem{g.n,g.m,g.k,g.ldb,g.lda,g.ldc},h,c,unsigned(r.integer("groups",1)),p);
 }
 Json execute(const Json& r){auto op=r.at("op").string();
- if(op=="capabilities"){auto a=attach(r);auto c=origami::query(a.instance,a.physical_device);return Json::Object{{"supported",c.supported},{"family",c.family},{"vendor_id",c.vendor_id},{"device_id",c.device_id},{"subgroup_size",c.subgroup_size},{"matrix_size",c.matrix_size},{"requires_subgroup_size_control",c.requires_subgroup_size_control}};}
- if(op=="catalog"){Json::Array out;for(auto o:{origami_layouts::Orientation::TN,origami_layouts::Orientation::NT})for(auto& k:origami_layouts::kernels(o))out.push_back(kernel(k));return out;}
+ if(op=="capabilities"){auto a=attach(r);auto c=vurigami::query(a.instance,a.physical_device);return Json::Object{{"supported",c.supported},{"family",c.family},{"vendor_id",c.vendor_id},{"device_id",c.device_id},{"subgroup_size",c.subgroup_size},{"matrix_size",c.matrix_size},{"requires_subgroup_size_control",c.requires_subgroup_size_control}};}
+ if(op=="catalog"){Json::Array out;for(auto o:{vurigami_layouts::Orientation::TN,vurigami_layouts::Orientation::NT})for(auto& k:vurigami_layouts::kernels(o))out.push_back(kernel(k));return out;}
  if(op=="empty"){
-  auto method=r.at("method").string();if(method=="query")origami::query(VK_NULL_HANDLE,VK_NULL_HANDLE);else if(method=="attach")origami::Context context(origami::AttachInfo{});else if(method=="info")origami::Plan{}.info();else if(method=="bind")origami::Plan{}.bind({});else if(method=="record")origami::Invocation{}.record(VK_NULL_HANDLE);else throw std::invalid_argument("unknown empty-object method");return Json::Object{};
+  auto method=r.at("method").string();if(method=="query")vurigami::query(VK_NULL_HANDLE,VK_NULL_HANDLE);else if(method=="attach")vurigami::Context context(vurigami::AttachInfo{});else if(method=="info")vurigami::Plan{}.info();else if(method=="bind")vurigami::Plan{}.bind({});else if(method=="record")vurigami::Invocation{}.record(VK_NULL_HANDLE);else throw std::invalid_argument("unknown empty-object method");return Json::Object{};
  }
  auto g=problem(r.at("problem"));
  if(op=="enumerate"){
-  Json::Array out;auto candidates=origami_layouts::enumerate(shape(g));for(auto& p:candidates){auto j=plan(p);j["score"]=origami_layouts::score(shape(g),p,r.flag("warm_cache",false));out.push_back(j);}return out;
+  Json::Array out;auto candidates=vurigami_layouts::enumerate(shape(g));for(auto& p:candidates){auto j=plan(p);j["score"]=vurigami_layouts::score(shape(g),p,r.flag("warm_cache",false));out.push_back(j);}return out;
  }
  if(op=="make_plan"){
-  bool tn=g.orientation==origami::Orientation::TN;auto catalog=origami_layouts::kernels(layout(g));auto found=std::find_if(catalog.begin(),catalog.end(),[&](auto& k){return k.id==r.at("kernel_id").string();});if(found==catalog.end())throw std::invalid_argument("unknown kernel");auto index=size_t(found-catalog.begin());Json result=Json::Object{{"legal",false}};
-  if(tn){origami_sk::Plan p;bool ok=make<origami_sk::Problem>(g,r,origami_sk::profile(),origami_sk::kernels()[index],p);result["legal"]=ok;if(ok)result["plan"]=plan(origami_layouts::view_plan(p,layout(g)));}
-  else {origami_nt::Plan p;bool ok=make<origami_nt::Problem>(g,r,origami_nt::profile(),origami_nt::kernels()[index],p);result["legal"]=ok;if(ok)result["plan"]=plan(origami_layouts::view_plan(p,layout(g)));}return result;
+  bool tn=g.orientation==vurigami::Orientation::TN;auto catalog=vurigami_layouts::kernels(layout(g));auto found=std::find_if(catalog.begin(),catalog.end(),[&](auto& k){return k.id==r.at("kernel_id").string();});if(found==catalog.end())throw std::invalid_argument("unknown kernel");auto index=size_t(found-catalog.begin());Json result=Json::Object{{"legal",false}};
+  if(tn){vurigami_sk::Plan p;bool ok=make<vurigami_sk::Problem>(g,r,vurigami_sk::profile(),vurigami_sk::kernels()[index],p);result["legal"]=ok;if(ok)result["plan"]=plan(vurigami_layouts::view_plan(p,layout(g)));}
+  else {vurigami_nt::Plan p;bool ok=make<vurigami_nt::Problem>(g,r,vurigami_nt::profile(),vurigami_nt::kernels()[index],p);result["legal"]=ok;if(ok)result["plan"]=plan(vurigami_layouts::view_plan(p,layout(g)));}return result;
  }
  if(op=="rank"){
-  auto run_rank=[&](auto p,auto h,auto first,auto prediction){using P=decltype(first);using R=decltype(prediction);std::array<P,128> plans;std::array<R,128> rankings;auto count=enumerate(p,h,plans.data(),plans.size());if(r.text("invalid_cost","")=="negative")h.cost[0]=-1;if(r.text("invalid_cost","")=="nan")h.cost[0]=std::numeric_limits<double>::quiet_NaN();if(r.flag("invalid_storage",false))rank(p,h,plans.data(),count,rankings.data(),0,false);else rank(p,h,plans.data(),count,rankings.data(),rankings.size(),r.flag("warm_cache",false));Json::Array out;for(size_t i=0;i<count;++i)out.push_back(Json::Object{{"plan",origami_layouts::view_plan(plans[rankings[i].plan],layout(g)).id},{"score",rankings[i].score}});return Json(out);};
-  if(g.orientation==origami::Orientation::TN)return run_rank(origami_sk::Problem{g.n,g.m,g.k,g.ldb,g.lda,g.ldc},origami_sk::profile(),origami_sk::Plan{},origami_sk::Prediction{});
-  return run_rank(origami_nt::Problem{g.n,g.m,g.k,g.ldb,g.lda,g.ldc},origami_nt::profile(),origami_nt::Plan{},origami_nt::Prediction{});
+  auto run_rank=[&](auto p,auto h,auto first,auto prediction){using P=decltype(first);using R=decltype(prediction);std::array<P,128> plans;std::array<R,128> rankings;auto count=enumerate(p,h,plans.data(),plans.size());if(r.text("invalid_cost","")=="negative")h.cost[0]=-1;if(r.text("invalid_cost","")=="nan")h.cost[0]=std::numeric_limits<double>::quiet_NaN();if(r.flag("invalid_storage",false))rank(p,h,plans.data(),count,rankings.data(),0,false);else rank(p,h,plans.data(),count,rankings.data(),rankings.size(),r.flag("warm_cache",false));Json::Array out;for(size_t i=0;i<count;++i)out.push_back(Json::Object{{"plan",vurigami_layouts::view_plan(plans[rankings[i].plan],layout(g)).id},{"score",rankings[i].score}});return Json(out);};
+  if(g.orientation==vurigami::Orientation::TN)return run_rank(vurigami_sk::Problem{g.n,g.m,g.k,g.ldb,g.lda,g.ldc},vurigami_sk::profile(),vurigami_sk::Plan{},vurigami_sk::Prediction{});
+  return run_rank(vurigami_nt::Problem{g.n,g.m,g.k,g.ldb,g.lda,g.ldc},vurigami_nt::profile(),vurigami_nt::Plan{},vurigami_nt::Prediction{});
  }
- auto context=std::make_unique<origami::Context>(attach(r));
+ auto context=std::make_unique<vurigami::Context>(attach(r));
  if(op=="moved_context"){auto other=std::move(*context);context->prepare(g);return Json::Object{};}
  if(op=="parallel_prepare"){
   std::vector<std::thread> threads;std::vector<std::string> selected(8);std::vector<std::exception_ptr> failures(8);
@@ -59,16 +59,16 @@ Json execute(const Json& r){auto op=r.at("op").string();
  auto prepared=context->prepare(g,options(r));
  if(op=="plan"){for(uint64_t i=1;i<r.integer("repeat",1);++i)prepared=context->prepare(g,options(r));return info(prepared.info());}
  if(op=="bind"||op=="record"){
-  auto p=prepared.info();Json result=Json::Object{{"plan",info(p)}};std::vector<origami::Invocation> invocations;
+  auto p=prepared.info();Json result=Json::Object{{"plan",info(p)}};std::vector<vurigami::Invocation> invocations;
   if(r.has("bindings"))for(auto& b:r.at("bindings").array())invocations.push_back(prepared.bind(bindings(b,p)));
   else invocations.push_back(prepared.bind(bindings(Json::Object{},p)));
-  if(r.flag("release_owners",false)){prepared=origami::Plan{};context.reset();result["retained_live"]=mock::snapshot().at("live");}
+  if(r.flag("release_owners",false)){prepared=vurigami::Plan{};context.reset();result["retained_live"]=mock::snapshot().at("live");}
   if(op=="record")for(auto& invocation:invocations)for(uint64_t i=0;i<r.integer("record_repeats",1);++i)invocation.record(r.flag("null_command",false)?VK_NULL_HANDLE:mock::handle<VkCommandBuffer>(4));
   result["invocations"]=invocations.size();return result;
  }
  throw std::invalid_argument("unknown operation");
 }
-const char* status(origami::Status s){switch(s){case origami::Status::unsupported_device:return "unsupported_device";case origami::Status::unsupported_operation:return "unsupported_operation";case origami::Status::invalid_argument:return "invalid_argument";case origami::Status::vulkan_error:return "vulkan_error";}return "unknown";}
+const char* status(vurigami::Status s){switch(s){case vurigami::Status::unsupported_device:return "unsupported_device";case vurigami::Status::unsupported_operation:return "unsupported_operation";case vurigami::Status::invalid_argument:return "invalid_argument";case vurigami::Status::vulkan_error:return "vulkan_error";}return "unknown";}
 }
-int main(){std::string line;while(std::getline(std::cin,line)){Json response=Json::Object{{"protocol",1},{"id",nullptr}};try{auto r=Json::parse(line);response["id"]=r.at("id");if(r.at("protocol").u64()!=1)throw std::invalid_argument("unsupported protocol");mock::reset(r.has("environment")?r.at("environment"):Json::Object{});try{response["result"]=execute(r);response["status"]="ok";}catch(const origami::Error& e){response["status"]=status(e.status);}catch(const std::invalid_argument&){response["status"]="invalid_argument";}response["audit"]=mock::snapshot();}
+int main(){std::string line;while(std::getline(std::cin,line)){Json response=Json::Object{{"protocol",1},{"id",nullptr}};try{auto r=Json::parse(line);response["id"]=r.at("id");if(r.at("protocol").u64()!=1)throw std::invalid_argument("unsupported protocol");mock::reset(r.has("environment")?r.at("environment"):Json::Object{});try{response["result"]=execute(r);response["status"]="ok";}catch(const vurigami::Error& e){response["status"]=status(e.status);}catch(const std::invalid_argument&){response["status"]="invalid_argument";}response["audit"]=mock::snapshot();}
  catch(const std::exception& e){response["status"]="adapter_error";response["message"]=e.what();}std::cout<<response.dump()<<std::endl;}return 0;}

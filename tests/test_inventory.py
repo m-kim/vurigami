@@ -25,7 +25,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_missing_command_is_not_success(self):
         with tempfile.TemporaryDirectory() as temp:
-            result = inventory.capture("missing", ["/nonexistent/origami-tool"], Path(temp))
+            result = inventory.capture("missing", ["/nonexistent/vurigami-tool"], Path(temp))
             self.assertEqual(result["status"], "missing")
             self.assertIsNone(result["exit_code"])
 

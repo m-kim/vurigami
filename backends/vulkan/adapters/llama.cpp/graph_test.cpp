@@ -15,7 +15,7 @@ static void run(ggml_backend_t backend,int m,int n,int k,ggml_type bt){
     auto* a=ggml_new_tensor_2d(context,GGML_TYPE_F16,k,m);
     auto* b=ggml_new_tensor_2d(context,bt,k,n);
     auto* result=ggml_mul_mat(context,a,b);
-    // Exercise a consumer after Origami in the same graph/command stream.
+    // Exercise a consumer after Vurigami in the same graph/command stream.
     auto* output=ggml_scale(context,result,0.75f);
     auto* graph=ggml_new_graph(context);ggml_build_forward_expand(graph,output);
     auto buffer=ggml_backend_alloc_ctx_tensors(context,backend);expect(buffer,"ggml allocation failed");

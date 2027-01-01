@@ -84,18 +84,18 @@ function newRun(state){return {schemaVersion:1,id:crypto.randomUUID(),createdAt:
 async function getRunner(){
   if(runner)return runner;
   // Verify the actual Wasm bytes and the glue script against this deployment.
-  const path='runtime/origami_webgpu_bench.wasm',bytes=await fetch(path,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Wasm download failed');return r.arrayBuffer();});
+  const path='runtime/vurigami_webgpu_bench.wasm',bytes=await fetch(path,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Wasm download failed');return r.arrayBuffer();});
   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
-  if(digest!==manifest.artifacts['origami_webgpu_bench.wasm'])throw Error('Wasm build fingerprint mismatch. Refresh the page.');
-  if(!window.createOrigamiBench){
-    const sha=manifest.artifacts['origami_webgpu_bench.js'];
-    await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=`runtime/origami_webgpu_bench.js?v=${sha}`;
+  if(digest!==manifest.artifacts['vurigami_webgpu_bench.wasm'])throw Error('Wasm build fingerprint mismatch. Refresh the page.');
+  if(!window.createVurigamiBench){
+    const sha=manifest.artifacts['vurigami_webgpu_bench.js'];
+    await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=`runtime/vurigami_webgpu_bench.js?v=${sha}`;
       script.integrity='sha256-'+btoa(String.fromCharCode(...sha.match(/../g).map(x=>parseInt(x,16))));script.onload=resolve;script.onerror=()=>reject(Error('Runtime download or fingerprint check failed'));document.head.append(script);});
   }
-  const module=await window.createOrigamiBench({noInitialRun:true,wasmBinary:bytes,locateFile:p=>'runtime/'+p,printErr:message=>console.error(message)});
+  const module=await window.createVurigamiBench({noInitialRun:true,wasmBinary:bytes,locateFile:p=>'runtime/'+p,printErr:message=>console.error(message)});
   runner=async request=>{
     const wire=JSON.stringify(request),size=module.lengthBytesUTF8(wire)+1,ptr=module._malloc(size);
-    try{module.stringToUTF8(wire,ptr,size);const result=await module.ccall('origami_bench_request','number',['number'],[ptr],{async:true});return parseRunnerResponse(module.UTF8ToString(result));}
+    try{module.stringToUTF8(wire,ptr,size);const result=await module.ccall('vurigami_bench_request','number',['number'],[ptr],{async:true});return parseRunnerResponse(module.UTF8ToString(result));}
     finally{module._free(ptr);}
   };
   return runner;

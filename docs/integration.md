@@ -8,21 +8,19 @@ integration moves Vulkan to `backends/vulkan` and imports WebGPU under
 ## Compatibility and repository layout
 
 The kernel catalogue, ranking coefficients and Stream-K calculations are retained.
-Core extraction changes include paths only; [core provenance](../core/provenance.json)
+Core extraction updates include paths and namespaces; [core provenance](../core/provenance.json)
 records both origin and current hashes. The shared mathematical oracle, generated
 cases, GPU runner, selector snapshots and numerical fixtures retain their original
 contents. Backend-specific API fixtures, resource audits and command checks remain
 separate.
 
-Vulkan preserves `<origami/vulkan.hpp>`, the `origami` namespace and
-`Origami::Vulkan`. WebGPU uses `<origami/webgpu.hpp>`, the `origami::webgpu`
-namespace and `Origami::WebGPU`. Both link `Origami::Core`. WebGPU consumers from
+Vulkan uses `<vurigami/vulkan.hpp>`, the `vurigami` namespace and
+`Vurigami::Vulkan`. WebGPU uses `<vurigami/webgpu.hpp>`, the `vurigami::webgpu`
+namespace and `Vurigami::WebGPU`. Both link `Vurigami::Core`. WebGPU consumers from
 the former standalone prototype must update their C++ namespace references and
 build from this repository's root.
 
-The previous sibling `~/Projects/webgpu_origami` directory was moved into this
-repository. Its original source, build trees and results are preserved locally in
-ignored `results/migration/webgpu_origami`; its SDKs now live in
+The standalone WebGPU prototype was merged into this repository. Its SDKs now live in
 `.deps/webgpu`. Old build trees retain their old absolute paths and are historical
 evidence. All integration validation uses newly configured build trees. The
 source hash inventory is `results/migration/webgpu-source-before.json`.
@@ -40,7 +38,7 @@ Historical experiment directories and unrelated untracked files are unchanged.
 | Browser example with tests disabled | Four selector demo operations passed |
 | Default browser capability gate | Explicit unsupported-device result passed without the FP16 override |
 | Both APIs in one native process | Build-tree and relocated installed consumers passed |
-| Individual installed packages | Core, Vulkan, native WebGPU and Wasm WebGPU consumers built and ran |
+| Individual installed components | Core, Vulkan, native WebGPU and Wasm WebGPU consumers built and ran |
 | Embedded project isolation | Vulkan and WebGPU consumers passed with parent tests enabled; no library tests, examples or Python discovery |
 | Standalone Vulkan distribution | Source build, relocated installed consumer and archive checks passed |
 | Vulkan physical GPU | 110 numerical cases, all 46 configurations, plus caller-owned public API example passed |

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.23)
-project(OrigamiWebGPUConsumer LANGUAGES CXX)
-find_package(OrigamiWebGPU 0.1 CONFIG REQUIRED)
+project(VurigamiWebGPUConsumer LANGUAGES CXX)
+find_package(Vurigami 0.1 CONFIG REQUIRED COMPONENTS WebGPU)
 add_executable(consumer main.cpp)
-target_link_libraries(consumer PRIVATE Origami::WebGPU)
+target_link_libraries(consumer PRIVATE Vurigami::WebGPU)

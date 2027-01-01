@@ -24,6 +24,10 @@ option(VURIGAMI_ENABLE_SANITIZERS "Enable address and undefined-behavior sanitiz
 option(VURIGAMI_ENABLE_INSTALL "Generate library installation and package rules" ${PROJECT_IS_TOP_LEVEL})
 
 include(cmake/VurigamiCompilerOptions.cmake)
+if(VURIGAMI_ENABLE_INSTALL)
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
+endif()
 add_subdirectory(core)
 
 if(VURIGAMI_BUILD_VULKAN)
@@ -43,6 +47,31 @@ if(VURIGAMI_BUILD_WEBGPU)
         find_package(Dawn CONFIG REQUIRED)
     endif()
     add_subdirectory(backends/webgpu)
+endif()
+
+if(VURIGAMI_ENABLE_INSTALL)
+    set(vurigami_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/Vurigami")
+    set(vurigami_components "")
+    # Keep the exports separate so a consumer can load just one backend's SDK.
+    foreach(library IN ITEMS vurigami_core vurigami_vulkan vurigami_webgpu)
+        if(TARGET ${library})
+            get_target_property(component ${library} EXPORT_NAME)
+            list(APPEND vurigami_components "${component}")
+            install(TARGETS ${library} EXPORT Vurigami-${component}Targets
+                ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+                FILE_SET public_headers DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+            install(EXPORT Vurigami-${component}Targets NAMESPACE Vurigami::
+                DESTINATION "${vurigami_package_dir}")
+        endif()
+    endforeach()
+    configure_package_config_file(cmake/VurigamiConfig.cmake.in
+        "${CMAKE_CURRENT_BINARY_DIR}/VurigamiConfig.cmake"
+        INSTALL_DESTINATION "${vurigami_package_dir}")
+    write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/VurigamiConfigVersion.cmake"
+        VERSION "${Vurigami_VERSION}" COMPATIBILITY SameMajorVersion)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/VurigamiConfig.cmake"
+                  "${CMAKE_CURRENT_BINARY_DIR}/VurigamiConfigVersion.cmake"
+        DESTINATION "${vurigami_package_dir}")
 endif()
 
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)

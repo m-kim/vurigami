@@ -1,6 +1,6 @@
 # Building Vurigami
 
-Configure from the repository root. `core/` defines `Origami::Core`;
+Configure from the repository root. `core/` defines `Vurigami::Core`;
 `backends/vulkan/` and `backends/webgpu/` define independent GPU backends. The
 historical experiments outside these directories are not build dependencies.
 CMake 3.23+, C++17 and Python 3.9+ for tests are required. Native WebGPU GPU test
@@ -50,7 +50,7 @@ installed locally by `python3 tools/webgpu/bootstrap.py`; see
 | VURIGAMI_WEBGPU_GPU_TESTS | OFF | Register physical WebGPU tests |
 | VURIGAMI_ENABLE_COVERAGE | OFF | GCC/gcov instrumentation |
 | VURIGAMI_ENABLE_SANITIZERS | OFF | Address/undefined-behavior instrumentation |
-| VURIGAMI_ENABLE_INSTALL | ON when top-level | Install enabled targets and packages |
+| VURIGAMI_ENABLE_INSTALL | ON when top-level | Install the Vurigami package and enabled targets |
 
 Core is always built. Set both backend options OFF for an SDK-free build. A
 WebGPU-only build never discovers Vulkan; a Vulkan-only build never discovers
@@ -71,10 +71,19 @@ and `ctest -C Release` instead of setting `CMAKE_BUILD_TYPE`.
 
 ## Installed and embedded consumers
 
-The packages are `OrigamiCore`, `OrigamiVulkan` and `OrigamiWebGPU`; exported targets
-are `Origami::Core`, `Origami::Vulkan` and `Origami::WebGPU`. Backend packages find
-`OrigamiCore` transitively. Set `CMAKE_PREFIX_PATH` to the installation prefix.
-Headers, archives and package metadata are relocatable.
+Set `CMAKE_PREFIX_PATH` to the installation prefix or `Vurigami_DIR` to the
+directory containing `VurigamiConfig.cmake`. Headers, archives and package
+metadata are relocatable.
+
+```cmake
+find_package(Vurigami 0.1 CONFIG REQUIRED COMPONENTS Vulkan WebGPU)
+target_link_libraries(my_application PRIVATE Vurigami::Vulkan Vurigami::WebGPU)
+```
+
+`find_package(Vurigami CONFIG REQUIRED)` loads all installed components.
+Request `COMPONENTS Vulkan` to avoid looking for Dawn, or `COMPONENTS WebGPU`
+to avoid looking for Vulkan. Both include `Vurigami::Core`. For SDK-free
+selection and scheduling use `COMPONENTS Core` and link `Vurigami::Core`.
 
 ```sh
 cmake --install build/combined
@@ -86,8 +95,8 @@ ctest --test-dir build/combined-consumer --output-on-failure
 ```
 
 `tests/core/consumer`, `tests/consumer` and `tests/webgpu/consumer` also validate
-individual installed packages. WebGPU uses the `origami::webgpu` namespace;
-Vulkan retains `origami` for source compatibility. Include both headers and link
+individual installed components. WebGPU uses the `vurigami::webgpu` namespace;
+Vulkan uses `vurigami`. Include both headers and link
 both targets to use them together.
 
 A parent can use `add_subdirectory()` or FetchContent on the root. Tests register

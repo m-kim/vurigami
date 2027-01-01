@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-namespace origami_sk {
+namespace vurigami_nt {
 struct Problem {unsigned m,n,k,lda,ldb,ldc;};
-struct Kernel {std::string id;unsigned tm,tn,tk,wm,wn;unsigned threads()const{return wm*wn*32;}unsigned shared()const{return 2*(tm+tn)*(tk+8);}};
+struct Kernel {std::string id;unsigned tm,tn,tk,wm,wn;unsigned threads()const{return wm*wn*32;}unsigned shared()const{return 2*tk*(tm+tn+16);}};
 struct Plan {Kernel kernel;std::string id;unsigned tiles,iterations,groups,slots,split_tiles,partial_segments;std::uint64_t workspace;};
 constexpr unsigned feature_count=12,max_plans=128;
 using Features=std::array<double,feature_count>;

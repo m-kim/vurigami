@@ -3,7 +3,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace origami::webgpu::detail {
+namespace vurigami::webgpu::detail {
 // Emit fixed vector staging, prefetch and matrix operations for each catalogue
 // entry. WGSL has no portable loop-unroll directive; named accumulators avoid
 // dynamically indexing an array of cooperative-matrix values.

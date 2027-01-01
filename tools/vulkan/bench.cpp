@@ -22,7 +22,7 @@ struct GpuBuffer {
         check(vkAllocateMemory(a.device,&ai,nullptr,&memory));check(vkBindBufferMemory(a.device,value,memory,0));
         if(staging)check(vkMapMemory(a.device,memory,0,VK_WHOLE_SIZE,0,&mapped));
     }
-    origami::BufferView view()const{return {value,offset,bytes};}
+    vurigami::BufferView view()const{return {value,offset,bytes};}
     ~GpuBuffer(){if(mapped)vkUnmapMemory(app.device,memory);vkDestroyBuffer(app.device,value,nullptr);vkFreeMemory(app.device,memory,nullptr);}
 };
 struct Initializer {
@@ -39,9 +39,9 @@ struct Initializer {
         VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1};VkDescriptorPoolCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};di.maxSets=1;di.poolSizeCount=1;di.pPoolSizes=&size;check(vkCreateDescriptorPool(a.device,&di,nullptr,&pool));
         VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};alloc.descriptorPool=pool;alloc.descriptorSetCount=1;alloc.pSetLayouts=&layout;check(vkAllocateDescriptorSets(a.device,&alloc,&set));
     }
-    void fill(GpuBuffer& buffer,const origami::Gemm& g,unsigned role){
+    void fill(GpuBuffer& buffer,const vurigami::Gemm& g,unsigned role){
         uint32_t groups=uint32_t((buffer.total/4+255)/256),gx=std::min(groups,app.properties.limits.maxComputeWorkGroupCount[0]);
-        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,g.orientation==origami::Orientation::TN?1u:0u,gx};
+        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,g.orientation==vurigami::Orientation::TN?1u:0u,gx};
         VkDescriptorBufferInfo info{buffer.value,0,buffer.total};VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=set;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;write.pBufferInfo=&info;vkUpdateDescriptorSets(app.device,1,&write,0,nullptr);
         app.run([&](auto command){
             dependency(command,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
@@ -59,7 +59,7 @@ struct Timer {
         expect(a.properties.limits.timestampPeriod==1.0f,"benchmark requires 1 ns Vulkan timestampPeriod");
         VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};qi.queryType=VK_QUERY_TYPE_TIMESTAMP;qi.queryCount=4;check(vkCreateQueryPool(a.device,&qi,nullptr,&queries));
     }
-    std::pair<uint64_t,double> measure(const origami::Invocation* invocation,unsigned repetitions){
+    std::pair<uint64_t,double> measure(const vurigami::Invocation* invocation,unsigned repetitions){
         auto begin=Clock::now();app.run([&](auto command){
             vkCmdResetQueryPool(command,queries,0,4);
             dependency(command,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
@@ -74,7 +74,7 @@ struct Timer {
     }
     ~Timer(){vkDestroyQueryPool(app.device,queries,nullptr);}
 };
-Json verify(App& app,const origami::Gemm& g,GpuBuffer& a,GpuBuffer& b,GpuBuffer& c,GpuBuffer& scratch){
+Json verify(App& app,const vurigami::Gemm& g,GpuBuffer& a,GpuBuffer& b,GpuBuffer& c,GpuBuffer& scratch){
     struct Slice {uint32_t row,col,count;};std::vector<Slice> slices;uint32_t seed=0x56555249;
     auto next=[&](){seed=1664525u*seed+1013904223u;return seed;};unsigned count=std::min(32u,g.m);uint64_t bytes=0;
     for(unsigned i=0;i<64;i++){uint32_t row=i==0?0:i==1?g.m-count:next()%(g.m-count+1),col=i==0?0:i==1?g.n-1:next()%g.n;slices.push_back({row,col,count});bytes+=4*count;}
@@ -97,8 +97,8 @@ Json verify(App& app,const origami::Gemm& g,GpuBuffer& a,GpuBuffer& b,GpuBuffer&
     }
     return Json::Object{{"checked_elements",checked},{"guards_ok",true},{"max_absolute_error",maximum_abs},{"max_scaled_error",maximum_relative}};
 }
-Json benchmark(App& app,Initializer& init,origami::Context& context,Timer& timer,const Json& r){
-    auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";origami::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?origami::Orientation::TN:origami::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
+Json benchmark(App& app,Initializer& init,vurigami::Context& context,Timer& timer,const Json& r){
+    auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";vurigami::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?vurigami::Orientation::TN:vurigami::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
     auto begin=Clock::now();auto plan=context.prepare(g,{r.integer("workspace_limit",33554432),false});double prepare_us=us(Clock::now()-begin);auto info=plan.info();
     uint64_t required=info.a_bytes+info.b_bytes+info.c_bytes+std::max<uint64_t>(4,info.workspace_bytes)+2048;
     if(required>r.integer("memory_limit",uint64_t(3.5*1024*1024*1024)))return Json::Object{{"status","excluded"},{"reason","single-bank memory budget"},{"required_bytes",required}};
@@ -119,20 +119,20 @@ Json benchmark(App& app,Initializer& init,origami::Context& context,Timer& timer
 struct Session {
     std::unique_ptr<App> app;
     std::unique_ptr<Initializer> init;
-    std::unique_ptr<origami::Context> context;
+    std::unique_ptr<vurigami::Context> context;
     std::unique_ptr<Timer> timer;
     std::string exchange(const std::string& line);
 };
 std::string Session::exchange(const std::string& line){
     Json response=Json::Object{{"status","ok"}};
     try{auto r=Json::parse(line);if(r.has("id"))response["id"]=r.at("id");
-        if(!app){app=std::make_unique<App>();init=std::make_unique<Initializer>(*app);context=std::make_unique<origami::Context>(app->attach());timer=std::make_unique<Timer>(*app);}
+        if(!app){app=std::make_unique<App>();init=std::make_unique<Initializer>(*app);context=std::make_unique<vurigami::Context>(app->attach());timer=std::make_unique<Timer>(*app);}
         if(r.at("op").string()=="capabilities"){
             Json::Array overhead;for(unsigned i=0;i<7;i++)overhead.emplace_back(timer->measure(nullptr,0).first);
             auto& p=app->properties;
             response["result"]=Json::Object{{"vendor_id",p.vendorID},{"device_id",p.deviceID},{"device",p.deviceName},{"family",app->caps.family},{"subgroup_matrix",app->caps.matrix_size!=4},{"matrix_size",app->caps.matrix_size},{"requires_subgroup_size_control",app->caps.requires_subgroup_size_control},{"description","direct Vurigami Vulkan; device-local buffers; GLSL/SPIR-V kernels"},{"driver_version",p.driverVersion},{"max_storage_buffer_binding_size",p.limits.maxStorageBufferRange},{"workgroup_storage",p.limits.maxComputeSharedMemorySize},{"timestamp_query",true},{"timestamp_period_ns",double(p.limits.timestampPeriod)},{"empty_window_ns",overhead}};
         }else {expect(r.at("op").string()=="benchmark","unsupported benchmark op");response["result"]=benchmark(*app,*init,*context,*timer,r);}
-    }catch(const origami::Error& e){response["status"]=e.status==origami::Status::unsupported_operation?"unsupported_operation":e.status==origami::Status::unsupported_device?"unsupported_device":"vulkan_error";response["message"]=e.what();}
+    }catch(const vurigami::Error& e){response["status"]=e.status==vurigami::Status::unsupported_operation?"unsupported_operation":e.status==vurigami::Status::unsupported_device?"unsupported_device":"vulkan_error";response["message"]=e.what();}
     catch(const std::exception& e){response["status"]="benchmark_error";response["message"]=e.what();}
     return response.dump();
 }

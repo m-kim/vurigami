@@ -1,5 +1,5 @@
 #pragma once
-#include <origami/webgpu.hpp>
+#include <vurigami/webgpu.hpp>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -47,7 +47,7 @@ struct App {
             if(!adapter)emscripten_sleep(100);
         }
 #else
-        const char* toggles_list[]={"allow_unsafe_apis","vulkan_enable_f16_on_nvidia"};bool workaround=std::getenv("ORIGAMI_ALLOW_NVIDIA_F16_WORKAROUND")!=nullptr;
+        const char* toggles_list[]={"allow_unsafe_apis","vulkan_enable_f16_on_nvidia"};bool workaround=std::getenv("VURIGAMI_ALLOW_NVIDIA_F16_WORKAROUND")!=nullptr;
         WGPUDawnTogglesDescriptor toggles=WGPU_DAWN_TOGGLES_DESCRIPTOR_INIT;toggles.enabledToggleCount=workaround?2:1;toggles.enabledToggles=toggles_list;
         WGPUInstanceDescriptor instance_desc=WGPU_INSTANCE_DESCRIPTOR_INIT;instance_desc.nextInChain=&toggles.chain;native=std::make_unique<dawn::native::Instance>(&instance_desc);instance=native->Get();
         WGPURequestAdapterOptions options=WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
@@ -68,7 +68,7 @@ struct App {
             adapter=candidate.Get();wgpuAdapterAddRef(adapter);break;
         }
 #endif
-        expect(adapter,"no WebGPU adapter");auto caps=origami::webgpu::query(adapter);if(!caps.supported)throw origami::webgpu::Error(origami::webgpu::Status::unsupported_device,caps.reason);
+        expect(adapter,"no WebGPU adapter");auto caps=vurigami::webgpu::query(adapter);if(!caps.supported)throw vurigami::webgpu::Error(vurigami::webgpu::Status::unsupported_device,caps.reason);
         WGPULimits available=WGPU_LIMITS_INIT;expect(wgpuAdapterGetLimits(adapter,&available)==WGPUStatus_Success,"query adapter limits");
         WGPULimits requested=WGPU_LIMITS_INIT;requested.maxComputeWorkgroupStorageSize=available.maxComputeWorkgroupStorageSize;requested.maxComputeInvocationsPerWorkgroup=available.maxComputeInvocationsPerWorkgroup;requested.maxComputeWorkgroupSizeX=available.maxComputeWorkgroupSizeX;requested.maxStorageBufferBindingSize=std::min<uint64_t>(available.maxStorageBufferBindingSize,buffer_limit);requested.maxBufferSize=std::min<uint64_t>(available.maxBufferSize,buffer_limit);
         std::vector<WGPUFeatureName> features;
@@ -86,8 +86,8 @@ struct App {
         wgpuAdapterRequestDevice(adapter,&desc,callback);wait(pending.done);device=pending.device;expect(device,"request WebGPU device/features/limits");
         queue=wgpuDeviceGetQueue(device);expect(wgpuDeviceGetLimits(device,&limits)==WGPUStatus_Success,"query enabled limits");
     }catch(...){cleanup();throw;}}
-    std::unique_ptr<origami::webgpu::Context> create_context(){
-        using namespace origami::webgpu;
+    std::unique_ptr<vurigami::webgpu::Context> create_context(){
+        using namespace vurigami::webgpu;
         auto ctx=std::make_unique<Context>(AttachInfo{adapter,device,true,probe_matrix});
         const auto selected=ctx->capabilities();
         if(!selected.subgroup_matrix || (!probe_matrix && selected.matrix_size!=8))return ctx;
@@ -137,7 +137,7 @@ struct App {
 struct Buffer {
     App& app;WGPUBuffer buffer=nullptr;uint64_t bytes,offset,total;std::vector<uint8_t> host;
     Buffer(App& a,uint64_t n):app(a),bytes(std::max<uint64_t>(n,4)),offset(std::max<uint64_t>(256,a.limits.minStorageBufferOffsetAlignment)),total(offset+bytes+256),host(size_t(total),0xa5){WGPUBufferDescriptor d=WGPU_BUFFER_DESCRIPTOR_INIT;d.size=total;d.usage=WGPUBufferUsage_Storage|WGPUBufferUsage_CopySrc|WGPUBufferUsage_CopyDst;buffer=wgpuDeviceCreateBuffer(app.device,&d);expect(buffer,"create storage buffer");}
-    origami::webgpu::BufferView view()const{return {buffer,offset,bytes};}
+    vurigami::webgpu::BufferView view()const{return {buffer,offset,bytes};}
     void upload(){wgpuQueueWriteBuffer(app.queue,buffer,0,host.data(),host.size());}
     std::vector<uint8_t> read(){
         WGPUBufferDescriptor d=WGPU_BUFFER_DESCRIPTOR_INIT;d.size=total;d.usage=WGPUBufferUsage_CopyDst|WGPUBufferUsage_MapRead;auto staging=wgpuDeviceCreateBuffer(app.device,&d);expect(staging,"create readback");

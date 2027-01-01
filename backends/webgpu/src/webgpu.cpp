@@ -1,6 +1,6 @@
-#include <origami/webgpu.hpp>
+#include <vurigami/webgpu.hpp>
 #include "backend.hpp"
-#include <origami/core/portable.hpp>
+#include <vurigami/core/portable.hpp>
 #include "shaders.hpp"
 #include "shader_source.hpp"
 #include <algorithm>
@@ -14,7 +14,7 @@
 #include <emscripten.h>
 // The pinned Emdawn bridge copies M/N/K and types but omits the two
 // subgroup bounds. Read them from the same adapter and config index.
-EM_JS(int, origami_matrix_lanes, (WGPUAdapter adapter, size_t index, int fixed), {
+EM_JS(int, vurigami_matrix_lanes, (WGPUAdapter adapter, size_t index, int fixed), {
     if (typeof WebGPU === 'undefined') return -1;
     const a = WebGPU.getJsObject(adapter);
     if (!a) return -1;
@@ -25,7 +25,7 @@ EM_JS(int, origami_matrix_lanes, (WGPUAdapter adapter, size_t index, int fixed),
     return 1;
 });
 #endif
-namespace origami::webgpu {
+namespace vurigami::webgpu {
 namespace {
 void require(bool x,const char* text){if(!x)throw Error(Status::invalid_argument,text);}
 void gpu(bool x,const char* text){if(!x)throw Error(Status::webgpu_error,text);}
@@ -79,7 +79,7 @@ static Capabilities query_adapter(WGPUAdapter adapter,bool probe){
         shape=true;
         int lanes=-1;
 #ifdef __EMSCRIPTEN__
-        lanes=origami_matrix_lanes(adapter,i,fixed);
+        lanes=vurigami_matrix_lanes(adapter,i,fixed);
 #endif
         if(lanes<0){
             if(!s.minSubgroupSize && !s.maxSubgroupSize)lanes=fixed?1:2;
@@ -116,7 +116,7 @@ struct Context {
         if(layout)wgpuPipelineLayoutRelease(layout);
         if(descriptors)wgpuBindGroupLayoutRelease(descriptors);
     }
-    WGPUComputePipeline pipeline(const origami_layouts::Kernel* kernel,bool tn,bool direct=false){
+    WGPUComputePipeline pipeline(const vurigami_layouts::Kernel* kernel,bool tn,bool direct=false){
         std::string id=kernel?kernel->id:"reduce",source;
         if(kernel && !caps.subgroup_matrix){
             source="const TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+
@@ -136,7 +136,7 @@ struct Context {
         auto result=wgpuDeviceCreateComputePipeline(attach.device,&ci);wgpuShaderModuleRelease(module);gpu(result,"create compute pipeline");return result;
     }
 };
-struct Plan {std::shared_ptr<Context> context;Gemm problem;PlanInfo info;origami_layouts::Plan selection;WGPUComputePipeline pipeline=nullptr;};
+struct Plan {std::shared_ptr<Context> context;Gemm problem;PlanInfo info;vurigami_layouts::Plan selection;WGPUComputePipeline pipeline=nullptr;};
 struct Invocation {
     std::shared_ptr<Plan> plan;WGPUBindGroup group=nullptr;WGPUBuffer params=nullptr;
     ~Invocation(){if(group)wgpuBindGroupRelease(group);if(params)wgpuBufferRelease(params);}
@@ -168,7 +168,7 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->dummy=wgpuDeviceCreateBuffer(attach.device,&bi);gpu(impl_->dummy,"create unused scratch buffer");
     impl_->reduction=impl_->pipeline(nullptr,true);
 }
-Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const Gemm& g,const origami_layouts::Plan& choice,bool direct){
+Plan detail::Access::prepare_exact(const vurigami::webgpu::Context& owner,const Gemm& g,const vurigami_layouts::Plan& choice,bool direct){
     require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
     if(direct)require(!ctx->caps.subgroup_matrix && choice.groups==choice.tiles,"direct requires whole portable tiles");
     if(!ctx->caps.subgroup_matrix)portable_geometry(k,direct);
@@ -183,21 +183,21 @@ Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const G
         auto pipeline=ctx->pipeline(&k,tn,direct);
         try{found=ctx->pipelines.emplace(k.id,pipeline).first;}catch(...){wgpuComputePipelineRelease(pipeline);throw;}
     }
-    p->pipeline=found->second;return origami::webgpu::Plan(p);
+    p->pipeline=found->second;return vurigami::webgpu::Plan(p);
 }
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     require(impl_!=nullptr,"empty context");validate(g);bool tn=g.orientation==Orientation::TN;
-    origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT};
+    vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?vurigami_layouts::Orientation::TN:vurigami_layouts::Orientation::NT};
     const bool matrix=impl_->caps.subgroup_matrix;
     const bool direct=!matrix && options.portable_direct;
-    auto candidates=matrix?origami_layouts::enumerate(problem):origami_layouts::portable_plans(problem);const auto& l=impl_->limits;
-    const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
+    auto candidates=matrix?vurigami_layouts::enumerate(problem):vurigami_layouts::portable_plans(problem);const auto& l=impl_->limits;
+    const vurigami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
     for(const auto& p:candidates){
         auto k=p.kernel;
         if(direct && p.groups!=p.tiles)continue;
-        if(!matrix)origami_layouts::portable_geometry(k,direct);
+        if(!matrix)vurigami_layouts::portable_geometry(k,direct);
         if(p.workspace>options.workspace_limit||p.workspace>l.maxStorageBufferBindingSize||p.groups>l.maxComputeWorkgroupsPerDimension||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||(p.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))continue;
-        double score=matrix?origami_layouts::score(problem,p,options.warm_cache):origami_layouts::portable_score(p,options.warm_cache);
+        double score=matrix?vurigami_layouts::score(problem,p,options.warm_cache):vurigami_layouts::portable_score(p,options.warm_cache);
         if(score<best_score||(score==best_score&&best&&p.id<best->id)){best=&p;best_score=score;}
     }
     if(!best)throw Error(Status::unsupported_operation,"no legal kernel within shape, workspace and enabled device limits");

@@ -55,7 +55,7 @@ def corpus():
 
 @contextmanager
 def native(adapter,out,engine='dawn'):
-    env=dict(os.environ);env['ORIGAMI_ALLOW_NVIDIA_F16_WORKAROUND']='1'
+    env=dict(os.environ);env['VURIGAMI_ALLOW_NVIDIA_F16_WORKAROUND']='1'
     with (out/(engine+'.stderr.log')).open('w') as log:
         process=subprocess.Popen([str(adapter.resolve())],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,text=True,env=env,bufsize=1)
         def call(request):
@@ -77,7 +77,7 @@ def telemetry(stop,path):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--engine',choices=['browser','dawn','vulkan'],required=True);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--build',type=Path,default=ROOT/'build/wasm');parser.add_argument('--adapter',type=Path,default=None);parser.add_argument('--samples',type=int,default=7);parser.add_argument('--max-repetitions',type=int,default=4096);parser.add_argument('--target-us',type=int,default=20000);parser.add_argument('--smoke',action='store_true');parser.add_argument('--case-list',type=Path,help='File with one existing case ID per line');parser.add_argument('--minimum-total-us',type=int,default=0,help='Minimum accumulated measured GPU time per case');args=parser.parse_args()
-    if args.adapter is None:args.adapter=ROOT/('build/combined/tools/vulkan/origami_vulkan_bench' if args.engine=='vulkan' else 'build/webgpu-native/tools/webgpu/origami_webgpu_bench')
+    if args.adapter is None:args.adapter=ROOT/('build/combined/tools/vulkan/vurigami_vulkan_bench' if args.engine=='vulkan' else 'build/webgpu-native/tools/webgpu/vurigami_webgpu_bench')
     out=args.output.resolve();out.mkdir(parents=True,exist_ok=False)
     members,requests,excluded,sources=([],{},[],[]) if args.smoke else corpus();models=sorted({x['model'] for x in members})
     if args.smoke:
@@ -93,12 +93,12 @@ def main():
     for request in requests.values():request.update(samples=args.samples,max_repetitions=args.max_repetitions,target_us=args.target_us,minimum_total_us=args.minimum_total_us)
     (out/'requests.jsonl').write_text(''.join(json.dumps(requests[k])+'\n' for k in order));csv_write(out/'memberships.csv',members);(out/'exclusions.json').write_text(json.dumps(excluded,indent=2)+'\n')
     hashes={str(p):hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sources}
-    source_files=[Path(p) for p in ['CMakeLists.txt','backends/webgpu/CMakeLists.txt','backends/webgpu/examples/app.hpp','backends/webgpu/src/webgpu.cpp','backends/webgpu/include/origami/webgpu.hpp','tools/webgpu/CMakeLists.txt','tools/webgpu/model_bench.py','tools/webgpu/browser_session.py','tools/webgpu/bench.cpp','tools/webgpu/timing.hpp','tools/webgpu/bench.html']]+[p.relative_to(ROOT) for p in sorted((ROOT/'backends/webgpu/shaders').glob('*.wgsl'))]+[p.relative_to(ROOT) for p in sorted((ROOT/'core').rglob('*')) if p.is_file() and p.suffix in ['.hpp','.cpp','.inc']]
-    source_files += [Path(p) for p in ['tools/vulkan/CMakeLists.txt','tools/vulkan/bench.cpp','tools/vulkan/initialize.comp','backends/vulkan/CMakeLists.txt','backends/vulkan/examples/support/vulkan_app.hpp','backends/vulkan/include/origami/vulkan.hpp','backends/vulkan/src/vulkan.cpp']]+[p.relative_to(ROOT) for p in sorted((ROOT/'backends/vulkan/src').glob('*_spv.inc'))]+[p.relative_to(ROOT) for p in sorted((ROOT/'backends/vulkan/shaders').glob('*.comp'))]
+    source_files=[Path(p) for p in ['CMakeLists.txt','backends/webgpu/CMakeLists.txt','backends/webgpu/examples/app.hpp','backends/webgpu/src/webgpu.cpp','backends/webgpu/include/vurigami/webgpu.hpp','tools/webgpu/CMakeLists.txt','tools/webgpu/model_bench.py','tools/webgpu/browser_session.py','tools/webgpu/bench.cpp','tools/webgpu/timing.hpp','tools/webgpu/bench.html']]+[p.relative_to(ROOT) for p in sorted((ROOT/'backends/webgpu/shaders').glob('*.wgsl'))]+[p.relative_to(ROOT) for p in sorted((ROOT/'core').rglob('*')) if p.is_file() and p.suffix in ['.hpp','.cpp','.inc']]
+    source_files += [Path(p) for p in ['tools/vulkan/CMakeLists.txt','tools/vulkan/bench.cpp','tools/vulkan/initialize.comp','backends/vulkan/CMakeLists.txt','backends/vulkan/examples/support/vulkan_app.hpp','backends/vulkan/include/vurigami/vulkan.hpp','backends/vulkan/src/vulkan.cpp']]+[p.relative_to(ROOT) for p in sorted((ROOT/'backends/vulkan/src').glob('*_spv.inc'))]+[p.relative_to(ROOT) for p in sorted((ROOT/'backends/vulkan/shaders').glob('*.comp'))]
     source_files += [p.relative_to(ROOT) for p in sorted((ROOT/'backends/webgpu/src').glob('*.hpp'))]
     source_files += [Path('backends/webgpu/src/shaders.hpp.in')]
     manifest=dict(started_utc=datetime.now(timezone.utc).isoformat(),engine=args.engine,smoke=args.smoke,models=models,unique_shapes=len(requests),memberships=len(members),samples=args.samples,max_repetitions=args.max_repetitions,target_batch_us=args.target_us,minimum_total_us=args.minimum_total_us,case_list_sha256=hashlib.sha256(args.case_list.read_bytes()).hexdigest() if args.case_list else None,cache='warm, one buffer bank',selection='public Context.prepare defaults; 32MiB workspace; warm_cache=false; no retuning',timing='GPU timestamp window from first marker pass BEGIN to final marker pass END brackets repeated public invocations; marker overhead retained and amortized, not subtracted',correctness='structured nonconstant FP16 rank-two inputs, independent double-precision CPU dot-product sums, 2048 output samples and all A/B/C/workspace guards before and after timing',checkpoint_types='small checkpoints FP16; larger checkpoints BF16 represented by synthetic FP16 controls',inference=False,input_sha256=hashes,source_sha256={str(p):hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in source_files if (ROOT/p).is_file()},git_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip())
-    artifact=args.adapter if args.engine!='browser' else args.build/'tools/webgpu/origami_webgpu_bench.wasm';manifest['artifact_sha256']=hashlib.sha256(artifact.read_bytes()).hexdigest()
+    artifact=args.adapter if args.engine!='browser' else args.build/'tools/webgpu/vurigami_webgpu_bench.wasm';manifest['artifact_sha256']=hashlib.sha256(artifact.read_bytes()).hexdigest()
     manifest['artifact_path']=str(artifact.resolve().relative_to(ROOT))
     if args.engine=='vulkan':manifest['timing']='TOP_OF_PIPE start to BOTTOM_OF_PIPE end timestamps bracket repeated public invocations and compute memory dependencies; no overhead subtraction; 1 ns timestampPeriod and 64 valid bits required'
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

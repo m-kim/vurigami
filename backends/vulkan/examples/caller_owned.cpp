@@ -1,9 +1,9 @@
 #include "support/vulkan_app.hpp"
 
-static void rejects(const std::function<void()>& f,origami::Status status){try{f();}catch(const origami::Error& e){expect(e.status==status,"wrong error status");return;}throw std::runtime_error("invalid call accepted");}
-static void test(App& app,origami::Context& context,origami::Orientation orientation,uint32_t m,uint32_t n,uint32_t k,bool padded,bool no_workspace,unsigned& split_count){
-    const bool tn=orientation==origami::Orientation::TN;
-    origami::Gemm gemm{m,n,k,(tn?k:m)+(padded?8u:0u),(tn?k:n)+(padded?16u:0u),m+(padded?7u:0u),orientation};
+static void rejects(const std::function<void()>& f,vurigami::Status status){try{f();}catch(const vurigami::Error& e){expect(e.status==status,"wrong error status");return;}throw std::runtime_error("invalid call accepted");}
+static void test(App& app,vurigami::Context& context,vurigami::Orientation orientation,uint32_t m,uint32_t n,uint32_t k,bool padded,bool no_workspace,unsigned& split_count){
+    const bool tn=orientation==vurigami::Orientation::TN;
+    vurigami::Gemm gemm{m,n,k,(tn?k:m)+(padded?8u:0u),(tn?k:n)+(padded?16u:0u),m+(padded?7u:0u),orientation};
     auto plan=context.prepare(gemm,{no_workspace?0ULL:32ULL*1024*1024,false});const auto info=plan.info();
     if(info.split_tiles)++split_count;
     Buffer a(app,info.a_bytes),b(app,info.b_bytes),c(app,info.c_bytes),other(app,info.c_bytes),workspace(app,info.workspace_bytes);
@@ -12,11 +12,11 @@ static void test(App& app,origami::Context& context,origami::Orientation orienta
     for(size_t i=0;i<info.b_bytes/2;++i)bp[i]=half(float(int(i%23)-11)/17);
     auto poison=[&](Buffer& output){auto* p=reinterpret_cast<uint32_t*>(output.data+output.offset);for(uint32_t col=0;col<n;++col)for(uint32_t row=0;row<m;++row)p[col*gemm.ldc+row]=0x7fc00000;};
     poison(c);poison(other);
-    origami::Bindings bindings{a.view(),b.view(),c.view(),workspace.view()};
-    auto invalid=bindings;invalid.a.bytes=0;rejects([&]{plan.bind(invalid);},origami::Status::invalid_argument);
-    invalid=bindings;invalid.c=a.view();rejects([&]{plan.bind(invalid);},origami::Status::invalid_argument);
-    invalid=bindings;invalid.a.offset++;rejects([&]{plan.bind(invalid);},origami::Status::invalid_argument);
-    if(info.workspace_bytes){invalid=bindings;invalid.workspace.bytes=0;rejects([&]{plan.bind(invalid);},origami::Status::invalid_argument);}
+    vurigami::Bindings bindings{a.view(),b.view(),c.view(),workspace.view()};
+    auto invalid=bindings;invalid.a.bytes=0;rejects([&]{plan.bind(invalid);},vurigami::Status::invalid_argument);
+    invalid=bindings;invalid.c=a.view();rejects([&]{plan.bind(invalid);},vurigami::Status::invalid_argument);
+    invalid=bindings;invalid.a.offset++;rejects([&]{plan.bind(invalid);},vurigami::Status::invalid_argument);
+    if(info.workspace_bytes){invalid=bindings;invalid.workspace.bytes=0;rejects([&]{plan.bind(invalid);},vurigami::Status::invalid_argument);}
     auto first=plan.bind(bindings);bindings.c=other.view();auto second=plan.bind(bindings);
     // Both bindings exist before either records. Sharing mutable descriptor sets
     // would leave the first output poisoned and fail this check.
@@ -42,17 +42,17 @@ static void test(App& app,origami::Context& context,origami::Orientation orienta
 int main(){try{
     App app;
     auto baseline=app.attach();baseline.enabled={};
-    origami::Context portable(baseline);
+    vurigami::Context portable(baseline);
     expect(portable.prepare({32,32,64,64,64,32}).info().matrix_size==4,"missing portable fallback");
-    origami::Context context(app.attach());
-    rejects([&]{context.prepare({0,32,64,64,64,32});},origami::Status::invalid_argument);
-    rejects([&]{context.prepare({1,1,1,1,1,1});},origami::Status::unsupported_operation);
-    rejects([&]{context.prepare({64,32,128,1,128,64});},origami::Status::invalid_argument);
-    rejects([&]{context.prepare({UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX});},origami::Status::unsupported_operation);
-    rejects([&]{origami::Plan{}.info();},origami::Status::invalid_argument);
-    rejects([&]{origami::Invocation{}.record(app.command);},origami::Status::invalid_argument);
+    vurigami::Context context(app.attach());
+    rejects([&]{context.prepare({0,32,64,64,64,32});},vurigami::Status::invalid_argument);
+    rejects([&]{context.prepare({1,1,1,1,1,1});},vurigami::Status::unsupported_operation);
+    rejects([&]{context.prepare({64,32,128,1,128,64});},vurigami::Status::invalid_argument);
+    rejects([&]{context.prepare({UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX});},vurigami::Status::unsupported_operation);
+    rejects([&]{vurigami::Plan{}.info();},vurigami::Status::invalid_argument);
+    rejects([&]{vurigami::Invocation{}.record(app.command);},vurigami::Status::invalid_argument);
     unsigned split_count=0,cases=0;
-    for(auto o:{origami::Orientation::TN,origami::Orientation::NT}){
+    for(auto o:{vurigami::Orientation::TN,vurigami::Orientation::NT}){
         for(bool padded:{false,true})for(bool direct:{false,true}){
             test(app,context,o,96,32,640,padded,direct,split_count);++cases;
         }

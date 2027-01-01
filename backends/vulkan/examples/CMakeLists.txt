@@ -1,3 +1,3 @@
-add_executable(origami_vulkan_example caller_owned.cpp)
-target_link_libraries(origami_vulkan_example PRIVATE Origami::Vulkan)
-vurigami_configure_target(origami_vulkan_example)
+add_executable(vurigami_vulkan_example caller_owned.cpp)
+target_link_libraries(vurigami_vulkan_example PRIVATE Vurigami::Vulkan)
+vurigami_configure_target(vurigami_vulkan_example)

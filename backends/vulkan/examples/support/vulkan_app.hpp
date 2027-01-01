@@ -1,5 +1,5 @@
 #pragma once
-#include <origami/vulkan.hpp>
+#include <vurigami/vulkan.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -17,7 +17,7 @@ struct App {
     VkInstance instance{};VkPhysicalDevice physical{};VkDevice device{};VkQueue queue{};
     VkCommandPool pool{};VkCommandBuffer command{};VkFence fence{};
     VkPhysicalDeviceProperties properties{};VkPhysicalDeviceMemoryProperties memory{};
-    origami::Capabilities caps;
+    vurigami::Capabilities caps;
     App(){
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};app.apiVersion=VK_API_VERSION_1_3;
         VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&app;
@@ -34,7 +34,7 @@ struct App {
         check(vkEnumeratePhysicalDevices(instance,&count,nullptr));
         std::vector<VkPhysicalDevice> devices(count);check(vkEnumeratePhysicalDevices(instance,&count,devices.data()));
         for(auto d:devices){
-            auto candidate=origami::query(instance,d);
+            auto candidate=vurigami::query(instance,d);
             if(candidate.supported && candidate.matrix_size>caps.matrix_size){physical=d;caps=candidate;}
         }
         expect(physical,"no compatible Vulkan 1.2 compute device");
@@ -70,8 +70,8 @@ struct App {
         check(vkAllocateCommandBuffers(device,&ai,&command));
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};check(vkCreateFence(device,&fi,nullptr,&fence));
     }
-    origami::AttachInfo attach() const{
-        origami::AttachInfo info{instance,physical,device,{}};
+    vurigami::AttachInfo attach() const{
+        vurigami::AttachInfo info{instance,physical,device,{}};
         if(caps.matrix_size!=4)info.enabled={true,true,true,true,true,true,caps.requires_subgroup_size_control};
         return info;
     }
@@ -101,7 +101,7 @@ struct Buffer {
         check(vkAllocateMemory(a.device,&ai,nullptr,&memory));check(vkBindBufferMemory(a.device,buffer,memory,0));
         void* mapped;check(vkMapMemory(a.device,memory,0,VK_WHOLE_SIZE,0,&mapped));data=static_cast<unsigned char*>(mapped);std::memset(data,0xa5,total);
     }
-    origami::BufferView view() const{return {buffer,offset,bytes};}
+    vurigami::BufferView view() const{return {buffer,offset,bytes};}
     void guards()const {for(VkDeviceSize i=0;i<offset;++i)expect(data[i]==0xa5,"prefix overwritten");for(auto i=offset+bytes;i<total;++i)expect(data[i]==0xa5,"suffix overwritten");}
     ~Buffer(){if(data)vkUnmapMemory(app.device,memory);vkDestroyBuffer(app.device,buffer,nullptr);vkFreeMemory(app.device,memory,nullptr);}
 };
