@@ -40,17 +40,16 @@ python3 tools/webgpu/browser_tests.py --build build/wasm \
   --allow-nvidia-f16-workaround --report results/browser.json
 ```
 
-This executes the C++ Wasm contract inside isolated Chromium, then runs four
-normal-selector C++ demo checks and the unchanged 110-case GPU numerical corpus
-through the actual library. All 46 kernel configurations are forced independently
-of ranking, in whole/split modes. The numerical suite checks 4,966,400 final values,
-guards, padding and unchanged inputs after two executions. Output is poisoned
-before each run and workspace is reused. The final execution's output is compared.
+This runs the C++ Wasm contract, four selector smoke tests and the active
+family's numerical checks. The matrix path forces all 46 configurations in
+whole and split modes. The portable path uses public selection for all 18
+tile/orientation combinations and four long-K cases with and without workspace.
+It checks all 631,296 output values, guards, padding and unchanged inputs.
 
-`--cpu-only` runs browser Wasm conformance without requiring subgroup matrices;
-`--smoke-only` runs just feature discovery and the four public selector checks.
-Use `--smoke-only --expect-unsupported` without the FP16 override to verify the
-explicit default capability gate on the recorded driver. Provide `--chrome` / `--chromedriver` for other matching binaries. The optional
+`--cpu-only` runs browser Wasm conformance without a GPU. `--smoke-only` runs
+feature discovery and the four selector checks. On macOS pass the installed
+Chrome and matching ChromeDriver binaries via `--chrome` and `--chromedriver`.
+The macOS runner uses default WebGPU features. The optional
 FP16 workaround is explicit and process-local; the runner never reuses your daily
 browser profile. Native GPU tests use the same numerical corpus:
 

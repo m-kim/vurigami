@@ -31,6 +31,7 @@ function render(){
     let summary;try{summary=summarizeRun(run,manifest);}catch{}
     $('run-state').textContent=running?'Running':run.status;
     $('result-note').textContent=summary?.eligible?`Complete · ${summary.profile} profile · geometric mean ${summary.score.toFixed(3)} TFLOP/s. Self-reported WebGPU performance on this build.`:
+      run.status==='complete' && run.runtimeCapabilities?.result?.timestamp_query===false?'Complete · Host timing includes submission and completion overhead. Local results only.':
       run.visibilityInterrupted?'The tab became hidden during this run. Results are downloadable, but cannot be ranked.':
       run.status==='unsupported'?'This device cannot run the current kernel family. Download its capability report.':
       run.status==='stopped'?'Stopped between cases. Partial results are downloadable and are not ranked.':
@@ -54,7 +55,7 @@ async function probe(){
   capabilities={...report,...inspectAdapter(adapter)};
   $('adapter-label').textContent=report.adapter?.description||[report.adapter?.vendor,report.adapter?.architecture].filter(Boolean).join(' ')||'Adapter identity unavailable';
   $('gpu').value=report.adapter?.description||'';
-  $('capability').textContent=capabilities.supported?'Required browser features detected. The C++ runtime will validate matrix configurations and enabled limits.':capabilities.reasons.join(' ');
+  $('capability').textContent=capabilities.supported?(capabilities.gpuTimestamps?'GPU timing available. WebGPU will select a compatible kernel.':'Local timing includes browser submission and completion overhead. These results cannot be ranked.'):capabilities.reasons.join(' ');
   $('capability-details').textContent=JSON.stringify(capabilities,null,2);
   if(!capabilities.supported){run=newRun('unsupported');save();render();status('The current accelerated kernel family is unavailable. You can download a capability report.');}
   controls();
@@ -87,8 +88,9 @@ $('run').onclick=async()=>{
   try{
     const call=await getRunner();
     if(!stop){
-      status('Validating the device and measuring timestamp overhead…');const actual=await call({op:'capabilities'});run.runtimeCapabilities=actual;
+      status('Validating the device and checking timing support…');const actual=await call({op:'capabilities',allow_host_timing:true});run.runtimeCapabilities=actual;
       if(actual.status!=='ok')throw Error(actual.message||actual.status);
+      if(actual.result.family==='portable-wgsl')run.benchmark.kernelFamily=manifest.suite.portableKernelFamily;
       if(actual.result.description&&!$('gpu').value)$('gpu').value=actual.result.description;
       for(const [i,item] of casesFor(manifest.suite).entries()){
         if(stop)break;
@@ -102,7 +104,7 @@ $('run').onclick=async()=>{
     run.status=stop?'stopped':run.cases.every(c=>c.response.result?.status==='measured')?'complete':'failed';
     status(stop?'Stopped. You can download the partial run.':run.status==='complete'?'Finished. Inspect the timings or download the complete measurement record.':'Some cases could not be measured; see the result JSON.');
   }catch(e){run.error=String(e);run.status='failed';status(String(e),true);}
-  finally{run.visibilityInterrupted=hidden;running=false;save();render();}
+  finally{run.visibilityInterrupted=hidden;running=false;save();render();await leaderboard();}
 };
 $('stop').onclick=()=>{stop=true;status('Stopping after the current case completes.');controls();};
 document.addEventListener('visibilitychange',()=>{if(running&&document.hidden)hidden=true;});
@@ -113,9 +115,9 @@ async function leaderboard(){
   if(!config.leaderboardEnabled){$('leaderboard-status').textContent='Community results are not connected.';return;}
   $('leaderboard-status').textContent='Loading community results…';
   try{
-    const response=await fetch('/api/leaderboard');if(!response.ok)throw Error('Could not load community results');const data=await response.json();
+    const response=await fetch('/api/leaderboard?family='+encodeURIComponent(run?.benchmark?.kernelFamily||manifest.suite.kernelFamily));if(!response.ok)throw Error('Could not load community results');const data=await response.json();
     const rows=data.runs.map(r=>{const row=document.createElement('tr');cell(row,r.gpu);cell(row,[r.browser,r.os].filter(Boolean).join(' / '));cell(row,Number(r.score).toFixed(3),'number');cell(row,r.profile);cell(row,new Date(r.received_at).toLocaleDateString());return row;});
-    $('leaderboard-rows').replaceChildren(...rows);$('leaderboard-status').textContent=rows.length?'Self-reported runs for the current build.':'No results submitted for this build yet.';
+    $('leaderboard-rows').replaceChildren(...rows);$('leaderboard-status').textContent=rows.length?'Self-reported runs for '+data.kernelFamily+'.':'No results submitted for this build yet.';
   }catch(e){$('leaderboard-status').textContent=String(e);}
 }
 $('refresh').onclick=leaderboard;

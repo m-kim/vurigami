@@ -75,3 +75,20 @@ test('API errors do not disclose database or credential details',async()=>{
   const {env,sqlite}=environment();env.DB.prepare=()=>{throw Error('private-test-key internal SQL failure');};
   const response=await createHandler(manifest,challenge)(new Request('https://benchmark.example/api/leaderboard'),env);assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/private-test-key|SQL/);sqlite.close();
 });
+
+test('portable GPU timings have a separate leaderboard',async()=>{
+  const {env,sqlite}=environment(),deployment=structuredClone(manifest),run=structuredClone(validRun);
+  deployment.suite.portableKernelFamily='portable-v1';
+  const handler=createHandler(deployment,challenge);
+  for(const entry of run.cases){
+    const r=entry.response.result;
+    r.family='portable-wgsl';r.kernel='portable_'+r.kernel;
+  }
+  assert.equal((await handler(request(run),env)).status,400);
+  run.benchmark.kernelFamily='portable-v1';
+  assert.equal((await handler(request(run),env)).status,201);
+  const list=async suffix=>(await (await handler(new Request('https://benchmark.example/api/leaderboard'+suffix),env)).json()).runs;
+  assert.equal((await list('')).length,0);
+  assert.equal((await list('?family=portable-v1')).length,1);
+  sqlite.close();
+});

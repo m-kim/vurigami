@@ -40,11 +40,24 @@ test('invalid and nonmonotonic timing windows are rejected',()=>{
   for(const value of [NaN,Infinity,0,-1]){const run=structuredClone(validRun);run.cases[0].response.result.samples_us[0]=value;assert.throws(()=>validateSubmission(run,manifest));}
   const run=structuredClone(validRun);run.cases[0].response.result.timestamp_ticks_ns[0][1]='0';assert.throws(()=>validateSubmission(run,manifest));
 });
-test('feature checks reject missing features, redacted subgroup sizes and wave64',()=>{
+test('baseline WebGPU runs locally without subgroup features or timestamps',()=>{
   assert.equal(inspectAdapter(null).supported,false);
-  const adapter={features:new Set(['shader-f16','subgroups','chromium-experimental-subgroup-matrix','timestamp-query']),info:{subgroupMinSize:32,subgroupMaxSize:32}};
-  assert.equal(inspectAdapter(adapter).supported,true);
-  adapter.info.subgroupMaxSize=64;assert.equal(inspectAdapter(adapter).supported,false);
-  adapter.info={};assert.equal(inspectAdapter(adapter).supported,false);
-  adapter.info={subgroupMinSize:32,subgroupMaxSize:32};adapter.features.delete('timestamp-query');assert.match(inspectAdapter(adapter).reasons.join(' '),/timestamp-query/);
+  const adapter={features:new Set(),info:{}};
+  assert.deepEqual(inspectAdapter(adapter),{supported:true,reasons:[],gpuTimestamps:false});
+  adapter.info.subgroupMaxSize=64;
+  adapter.features.add('timestamp-query');
+  assert.deepEqual(inspectAdapter(adapter),{supported:true,reasons:[],gpuTimestamps:true});
+});
+test('host measurements are inspectable but cannot be ranked',()=>{
+  const run=structuredClone(validRun);
+  run.runtimeCapabilities={result:{timestamp_query:false}};
+  for(const entry of run.cases){
+    const r=entry.response.result;
+    r.timing='host';r.timestamp_ticks_ns=[];r.measured_host_ns=r.measured_gpu_ns;
+    delete r.measured_gpu_ns;
+  }
+  const summary=summarizeRun(run,manifest);
+  assert.equal(summary.measured,2);
+  assert.equal(summary.eligible,false);
+  assert.throws(()=>validateSubmission(run,manifest));
 });

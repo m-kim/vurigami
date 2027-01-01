@@ -5,14 +5,11 @@ The browser generates synthetic inputs, checks output samples and buffer guards,
 and times real GEMMs. No model weights, CUDA runtime or Python process run on a
 visitor's machine. Inspired by [Dioramai](https://dioramai.io/).
 
-The first release measures the existing accelerated kernel family. It is not yet
-a universal GPU benchmark: fixed 32-lane subgroups, 16×16×16 FP16→FP32 matrices,
-FP16, experimental subgroup matrices and timestamp queries are required.
-Chromium/Dawn with experimental features is the validated browser environment.
-Browser feature support alone does not establish numerical or performance
-portability. Other devices require the explicit extrapolated-profile opt-in;
-their results remain labeled accordingly. Unsupported devices can download a
-capability report locally. Capability-only reports are not submitted or ranked.
+The C++ runtime selects portable tiled WGSL or subgroup matrices. Both use the
+same inputs and correctness checks. GPU timestamp results have separate
+leaderboards by kernel family. When timestamp queries are unavailable the site
+measures host time through GPU completion, including submission and readback
+overhead. These runs are downloadable and ineligible for ranking.
 
 ## Build and preview
 
@@ -35,12 +32,9 @@ packages `site/dist/` without npm. `python3 -m http.server 8000 --directory site
 also serves a preview with JSON downloads; its API is intentionally unavailable.
 WebGPU requires HTTPS or localhost. Remote testing needs an HTTPS deployment.
 
-On the tested Linux driver, the existing process-local NVIDIA FP16 workaround
-and Chromium experimental feature flags are needed. The automated GPU test uses
-the same isolated Chromium launch as the project's previous measurements. A
-normal browser may correctly report that required features are unavailable;
-the website cannot enable browser flags for its visitors. No system driver or
-browser settings are changed by the page.
+The SM75 matrix path on the tested Linux driver needs the process-local
+NVIDIA FP16 workaround and Chromium experimental feature flags. The portable
+path runs with standard WebGPU. The site cannot change browser flags.
 
 The build copies only the static frontend, C++ runner glue/Wasm and generated
 manifest. It includes hashes of the frozen suite, runner artifacts and relevant
@@ -58,9 +52,9 @@ long-K control. The numerical rows are self-contained; packaging needs no local
 so M/N may be swapped relative to a framework's row-major layer description.
 This is not end-to-end inference, decode/GEMV, BF16 or quantized performance.
 
-Each case uses seven or more batches and **at least 0.5 seconds accumulated GPU
-timestamp time**. Allocation, compilation, calibration, warm-up and CPU checking
-are outside that total; it is not one continuous half-second dispatch. Warm
+Each case uses seven or more batches and at least 0.5 seconds of accumulated
+measurement time. Ranked runs require GPU timestamps. Allocation, compilation,
+calibration, warm-up and CPU checking are outside that total. Warm
 buffers and existing automatic selection are used, with a 256 MiB bank budget
 and 32 MiB workspace budget. Unsupported/excluded cases remain visible. The
 stop control completes the current case, preserving downloadable partial data.
@@ -201,8 +195,5 @@ not exercised by the offline test doubles.
 ## Next GPU families
 
 Keep the current fixed suite unchanged while adding vendor/family kernel pools,
-profiles and full-output validation. Add separate comparison paths for portable
-WGSL, other matrix shapes or precisions rather than mixing their scores into
-this accelerated family. Add a new suite version when workload or timing policy
-changes. A capability report is useful evidence of missing coverage, not a zero
-performance score.
+profiles and full-output validation. Keep future kernel families in separate
+comparison groups. Add a new suite version when workload or timing policy changes.

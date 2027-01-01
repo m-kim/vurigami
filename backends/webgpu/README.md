@@ -4,19 +4,28 @@ Include `<origami/webgpu.hpp>` and link `Origami::WebGPU`. The same C++ source i
 compiled natively against Dawn and to WebAssembly through Emdawnwebgpu. No Vulkan
 header, Vulkan command buffer or Vulkan SPIR-V is part of this port.
 
-`query(adapter)` checks experimental subgroup-matrix support, FP16, fixed 32-lane
-subgroups and the required matrix configuration. Create a device with
-`ShaderF16`, `Subgroups` and `ChromiumExperimentalSubgroupMatrix` enabled. Request
-sufficient limits at device creation: WebGPU's default limits can exclude larger
-configurations even when the adapter supports them. The example requests the
-adapter's supported shared-memory and workgroup limits; the tested device exposes
-49,152 bytes and 1,024 invocations. All 46 configurations passed on that device.
+## Kernel selection
 
-Attach the adapter/device after creation. `Context` borrows both; keep them alive
-for all dependent plans, invocations and queued work. The known `10de:1f15` family
-uses the transferred SM75 profile. Unknown/browser-redacted IDs require
-`AttachInfo.allow_extrapolated_profile=true` and plans are marked extrapolated.
-NT retains its pre-existing extrapolated profile flag in every case.
+Call `query(adapter)` before creating the device. When `subgroup_matrix` is true,
+the adapter exposes fixed 32-lane subgroups and 16×16×16 FP16 → FP32 matrices.
+Enable `ShaderF16`, `Subgroups` and `ChromiumExperimentalSubgroupMatrix` together
+to use that path. Larger matrix tiles need increased device limits. Unknown
+adapter IDs require `AttachInfo.allow_extrapolated_profile=true` for this SM75
+profile. NT matrix plans always carry the extrapolated flag.
+
+A default device selects `portable-wgsl` whenever the adapter or enabled device
+lacks those features. For example, Chrome on macOS can run with an empty
+required feature list. The library borrows the adapter and device for the
+lifetime of their plans, invocations and queued work.
+
+The portable selector considers 16, 32 and 64 along each output axis, with
+K steps of 16. M, N and K must be multiples of 16 and both input strides
+multiples of eight elements. Each invocation computes a 4×4 block. The shader
+unpacks pairs of FP16 values into FP32 workgroup memory and reuses the core
+Stream-K partition, workspace and reduction logic. The relative cost estimates
+input traffic, workgroup utilization and reduction traffic. The 32-group
+parallelism estimate is a heuristic, independent of subgroup size. Portable
+plans are marked extrapolated until device-specific calibration is available.
 
 `prepare()` validates geometry, indexing, leading dimensions, enabled device
 limits and workspace budgets, ranks legal Stream-K candidates, and caches their
@@ -58,7 +67,7 @@ asynchronously; the application must handle its WebGPU callbacks/error scopes.
 `prepare()` is synchronous host API construction, not a device-completion fence.
 The example captures uncaught WebGPU errors and numerical tests fail on them.
 
-The WGSL implementation preserves tiles, DepthU and Stream-K work partitioning.
+The subgroup matrix implementation preserves the original tiles and DepthU.
 Packed 16-byte vectors stage FP16 operands, with the next DepthU chunk prefetched
 before computing the current one. Generated fixed matrix operations use named
 accumulators and reuse operand fragments. Explicit subgroup-row bounds help Tint

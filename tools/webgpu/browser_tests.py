@@ -21,6 +21,26 @@ import run as contract
 sys.path.insert(0,str(ROOT/'tests/conformance'))
 import gpu as numerical
 
+def portable_requests():
+    """Exercise every portable tile via public selection with padded strides."""
+    for orientation in ('TN','NT'):
+        for m in (16,32,64):
+            for n in (16,32,64):
+                kernel=dict(id=orientation,m=m,n=n,depth_u=16)
+                p=numerical.problem(kernel,multiplier=5,k=16)
+                a,b=numerical.buffers(p,lambda r,q:numerical.h((r%13-6)*(q-4)/64),
+                                       lambda c,q:numerical.h((c%7-3)*(q%5-1)/32))
+                dot=sum((q-4)*(q%5-1) for q in range(16))/2048
+                expected=[(r%13-6)*(c%7-3)*dot for c in range(p['n']) for r in range(p['m'])]
+                yield dict(id=f'{orientation}/{m}x{n}',problem=p,use_selector=True,workspace_limit=0,
+                           a_f16_bits=a,b_f16_bits=b,repeats=2),expected
+        for budget in (0,33554432):
+            p=numerical.problem(dict(id=orientation,m=32,n=32,depth_u=16),multiplier=1,k=1024)
+            a,b=numerical.buffers(p,lambda r,q:numerical.h((r%3-q%7)/8),
+                                   lambda c,q:numerical.h((c%5+q%11)/16))
+            yield dict(id=f'{orientation}/long/{budget}',problem=p,use_selector=True,workspace_limit=budget,
+                       a_f16_bits=a,b_f16_bits=b,repeats=2),numerical.spec.dense_reference(p,a,b)
+
 def port():
     with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
 
@@ -61,6 +81,8 @@ def main():
                     if driver.poll() is not None or time.monotonic()>deadline:raise
                     time.sleep(.1)
             flags=['--headless=new','--no-sandbox','--disable-gpu-sandbox','--ozone-platform=x11','--enable-logging=stderr','--disable-dev-shm-usage','--no-first-run','--enable-unsafe-webgpu','--ignore-gpu-blocklist','--enable-features=Vulkan','--use-angle=vulkan','--use-vulkan=native','--disable-vulkan-surface','--disable-software-rasterizer','--enable-blink-features=WebGPUExperimentalFeatures',f'--user-data-dir={profile}']
+            if sys.platform=='darwin':
+                flags=['--headless=new','--no-first-run',f'--user-data-dir={profile}']
             if args.allow_nvidia_f16_workaround:flags.append('--enable-dawn-features=allow_unsafe_apis,vulkan_enable_f16_on_nvidia')
             data=request('POST','/session',{'capabilities':{'alwaysMatch':{'browserName':'chrome','goog:loggingPrefs':{'browser':'ALL'},'goog:chromeOptions':{'binary':args.chrome,'args':flags}}}});session=data['sessionId'];base=f'/session/{session}'
             report['browser_version']=data['capabilities']['browserVersion']
@@ -95,11 +117,15 @@ def main():
                     demo=gpu_call(dict(protocol=1,id='demo',op='demo'));assert demo['status']=='ok',demo;report['demo']=demo;print('PASS browser C++ selector demo',flush=True)
                     if not args.smoke_only:
                         checked=0;seen=set()
-                        for request_case,expected in numerical.requests():
+                        portable=capability['result']['family']=='portable-wgsl'
+                        for request_case,expected in (portable_requests() if portable else numerical.requests()):
                             request_case.update(protocol=1,op='gemm');response=gpu_call(request_case);numerical.verify(response,request_case,expected)
-                            report['gpu_cases']+=1;checked+=len(expected);seen.add(request_case['kernel']['id'])
+                            report['gpu_cases']+=1;checked+=len(expected);seen.add(response['result']['kernel'])
+                            if portable:
+                                assert response['result']['kernel'].startswith('portable_')
+                                assert bool(response['result']['split_tiles'])==bool(request_case['workspace_limit'])
                             print('PASS browser',request_case['id'],flush=True)
-                        assert len(seen)==46
+                        assert len(seen)==(18 if portable else 46)
                         report.update(shader_configurations=len(seen),checked_output_elements=checked)
             report.update(status='PASS',seconds=round(time.monotonic()-started,3))
         except Exception as error:

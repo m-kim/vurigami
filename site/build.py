@@ -30,7 +30,7 @@ def build(build_dir,output):
                     artifacts={name:digest(p.read_bytes()) for name,p in assets.items()})
     build_id=digest(json.dumps(provenance,sort_keys=True,separators=(',',':')).encode())
     manifest={**provenance,'buildId':build_id,'suite':suite,
-              'timing':'GPU timestamps; >=0.5s accumulated per case; compilation, allocation, warm-up and correctness excluded; warm buffers',
+              'timing':'GPU timestamps or local host timing with completion overhead; >=0.5s accumulated per case; compilation, allocation, warm-up and correctness excluded; warm buffers',
               'correctness':'2048 sampled CPU oracle comparisons plus all buffer guards before and after timing; separate full-output conformance suite'}
     if output.exists():shutil.rmtree(output)
     shutil.copytree(SITE/'public',output)

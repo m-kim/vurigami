@@ -33,6 +33,24 @@ class ProtocolTests(unittest.TestCase):
         result=subprocess.run([ADAPTER],input=''.join(line+'\n' for line in lines),capture_output=True,text=True,timeout=20)
         self.assertEqual(result.returncode,0,result.stderr)
         return [json.loads(x) for x in result.stdout.splitlines()]
+    def test_portable_stream_k(self):
+        for orientation in ['TN','NT']:
+            for budget in [0,33554432]:
+                request=dict(protocol=1,id='portable',op='record',workspace_limit=budget,
+                             problem=dict(m=32,n=32,k=1024,orientation=orientation),
+                             environment=dict(caps=dict(vendor_id=0,device_id=0,subgroup_size=0,
+                                                        shader_f16=False,subgroups=False,subgroup_matrix=False),
+                                              limits=dict(max_shared=16384,max_invocations=256,max_workgroup_x=256)))
+                response=self.exchange([json.dumps(request)])[0]
+                self.assertEqual(response['status'],'ok')
+                plan=response['result']['plan']
+                self.assertTrue(plan['kernel'].startswith('portable_'+orientation))
+                self.assertEqual(plan['depth_u'],16)
+                self.assertLessEqual(plan['workspace_bytes'],budget)
+                self.assertEqual(bool(plan['split_tiles']),bool(budget))
+                dispatches=[e for e in response['audit']['events'] if e['kind']=='dispatch']
+                self.assertEqual(len(dispatches),2 if budget else 1)
+                self.assertEqual(response['audit']['live'],0)
     def test_exact_request_ids(self):
         ids=['with spaces','with\nnewline','quote"slash\\','\u03bb\U0001f4d0',18446744073709551615]
         replies=self.exchange([json.dumps(dict(protocol=1,id=x,op='empty',method='info')) for x in ids])

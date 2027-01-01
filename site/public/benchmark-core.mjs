@@ -29,12 +29,7 @@ export function casesFor(suite) {
 }
 export function inspectAdapter(adapter) {
   if (!adapter) return {supported:false, reasons:['No WebGPU adapter is available.']};
-  const required = ['shader-f16','subgroups','chromium-experimental-subgroup-matrix','timestamp-query'];
-  const reasons = required.filter(f => !adapter.features.has(f)).map(f => `Missing ${f}.`);
-  const info = adapter.info || {};
-  if (info.subgroupMinSize !== 32 || info.subgroupMaxSize !== 32)
-    reasons.push('This kernel family requires fixed 32-lane subgroups.');
-  return {supported: reasons.length===0, reasons};
+  return {supported:true, reasons:[], gpuTimestamps:adapter.features.has('timestamp-query')};
 }
 export function summarizeCase(entry) {
   const r=entry.response?.result;
@@ -46,11 +41,13 @@ export function summarizeCase(entry) {
 }
 export function summarizeRun(run, manifest) {
   if (run.schemaVersion !== RESULT_VERSION || !['complete','stopped','failed','unsupported'].includes(run.status)) fail('Unknown result contract');
+  const portable=!!manifest.suite.portableKernelFamily && run.benchmark?.kernelFamily===manifest.suite.portableKernelFamily;
   if (!run.benchmark || run.benchmark.suiteId!==manifest.suite.id || run.benchmark.buildId!==manifest.buildId ||
-      run.benchmark.suiteSha256!==manifest.suiteSha256 || run.benchmark.kernelFamily!==manifest.suite.kernelFamily ||
+      run.benchmark.suiteSha256!==manifest.suiteSha256 || (!portable && run.benchmark.kernelFamily!==manifest.suite.kernelFamily) ||
       run.benchmark.precision!==manifest.suite.precision) fail('Workload or build does not match this deployment');
   if (!Array.isArray(run.cases) || run.cases.length>casesFor(manifest.suite).length) fail('Invalid case count');
   const expected=new Map(casesFor(manifest.suite).map(c=>[c.id,c])), seen=new Set(), summaries=[];
+  const host=run.runtimeCapabilities?.result?.timestamp_query===false;
   for (const entry of run.cases) {
     const item=expected.get(entry.id);
     if (!item || seen.has(entry.id)) fail('Unknown or duplicate case');
@@ -59,22 +56,26 @@ export function summarizeRun(run, manifest) {
     const s=summarizeCase(entry);
     if (!s) continue;
     const r=entry.response.result, protocol=manifest.suite.protocol;
+    if (portable !== (r.family==='portable-wgsl') || portable !== r.kernel?.startsWith('portable_')) fail('Kernel family mismatch');
+    if (host !== (r.timing==='host')) fail('Inconsistent timing source');
     if (r.samples_us.length<protocol.samples || r.samples_us.length>64 || !r.samples_us.every(positive) ||
         !integer(r.repetitions) || r.repetitions<1 || r.repetitions>protocol.max_repetitions ||
         !Array.isArray(r.window_ns) || r.window_ns.length!==r.samples_us.length ||
-        !Array.isArray(r.timestamp_ticks_ns) || r.timestamp_ticks_ns.length!==r.samples_us.length) fail('Invalid timing protocol');
+        !Array.isArray(r.timestamp_ticks_ns) || r.timestamp_ticks_ns.length!==(host?0:r.samples_us.length)) fail('Invalid timing protocol');
     let total=0;
     r.samples_us.forEach((sample,i)=>{
       const window=r.window_ns[i], ticks=r.timestamp_ticks_ns[i];
-      if (!integer(window) || window===0 || !Array.isArray(ticks) || ticks.length!==4) fail('Invalid GPU window');
+      if (!integer(window) || window===0) fail('Invalid measurement window');
+      if (Math.abs(sample-window/(1000*r.repetitions))>Math.max(1e-8,sample*1e-8)) fail('Timing samples disagree with windows');
+      total+=window;
+      if (host) return;
+      if (!Array.isArray(ticks) || ticks.length!==4) fail('Invalid GPU window');
       let t;
       try { t=ticks.map(x=>{if(typeof x!=='string'||!/^\d{1,20}$/.test(x))fail('Invalid timestamp');return BigInt(x);}); }
       catch { fail('Invalid timestamp'); }
       if(t.some((x,j)=>j&&x<t[j-1]) || t[3]-t[0]!==BigInt(window)) fail('GPU timestamp window mismatch');
-      if (Math.abs(sample-window/(1000*r.repetitions))>Math.max(1e-8,sample*1e-8)) fail('Timing samples disagree with GPU windows');
-      total+=window;
     });
-    if (total<protocol.minimum_total_us*1000 || r.measured_gpu_ns!==total) fail('Minimum GPU measurement duration not reached');
+    if (total<protocol.minimum_total_us*1000 || (host?r.measured_host_ns:r.measured_gpu_ns)!==total) fail('Minimum measurement duration not reached');
     for (const key of ['correctness_before','correctness_after']) {
       const c=r[key];
       if (c?.guards_ok!==true || c.checked_elements!==2048 || !Number.isFinite(c.max_scaled_error) || c.max_scaled_error<0 || c.max_scaled_error>0.011 ||
@@ -83,7 +84,7 @@ export function summarizeRun(run, manifest) {
     if (typeof r.kernel!=='string' || r.kernel.length>100 || typeof r.extrapolated_profile!=='boolean') fail('Invalid kernel metadata');
     summaries.push(s);
   }
-  const eligible=run.status==='complete' && run.visibilityInterrupted===false && seen.size===expected.size && summaries.length===expected.size;
+  const eligible=!host && run.status==='complete' && run.visibilityInterrupted===false && seen.size===expected.size && summaries.length===expected.size;
   return {eligible, measured:summaries.length, total:expected.size, cases:summaries,
     score:eligible ? Math.exp(summaries.reduce((s,c)=>s+Math.log(c.tflops),0)/summaries.length) : null,
     profile:summaries.some(c=>c.extrapolated)?'extrapolated':'validated'};

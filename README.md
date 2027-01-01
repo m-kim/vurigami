@@ -7,14 +7,19 @@ The WebGPU backend also compiles directly from C++ to WebAssembly.
 
 The aim is to raise the floor with a small kernel set. Vendor and device-family
 kernels and profiles remain necessary. Roughly 80% of an optimized implementation
-is a performance marker to measure, not a guarantee. The WebGPU shaders have
-simpler staging than the Vulkan shaders; equal performance is not established.
+is a performance marker to measure, not a guarantee. WebGPU has its own compiler
+and performance characteristics; Vulkan parity is a reference measurement.
 
-Initial support is NVIDIA SM75 (`10de:1f15`, RTX 2060 Mobile), FP16 inputs, FP32
-accumulation/output, and aligned column-major TN/NT GEMMs. There are 23
-configurations and 12 macrotiles per orientation. Unsupported operations return
-explicit errors. WebGPU requires experimental subgroup matrices and explicit
-opt-in when adapter identity is unavailable or unvalidated.
+The original NVIDIA SM75 family (10de:1f15, RTX 2060 Mobile) has 23 configurations
+per orientation. WebGPU also has a portable tiled WGSL family for browsers such
+as Chrome on macOS. Both support aligned column-major TN/NT GEMMs with FP16
+inputs and FP32 accumulation and output. The portable path requires no optional
+WebGPU features. See [WebGPU selection and limits](backends/webgpu/README.md).
+
+The [browser benchmark site](site/README.md) runs a fixed ten-case GEMM suite
+through the existing C++/Wasm library, displays local results and downloads JSON.
+Its Cloudflare Worker can collect anonymous, self-reported runs in D1/R2. Current
+kernel requirements still apply; broader vendor/family support is incremental.
 
 ## Components
 
@@ -24,8 +29,9 @@ opt-in when adapter identity is unavailable or unvalidated.
 | [backends/vulkan](backends/vulkan/README.md) | `Origami::Vulkan` | Vulkan device checks, embedded SPIR-V and command recording |
 | [backends/webgpu](backends/webgpu/README.md) | `Origami::WebGPU` | WebGPU device checks, WGSL and command recording |
 | [tests](tests/README.md) | — | Shared mathematical oracles and backend conformance |
+| [site](site/README.md) | `vurigami_benchmark_site` | Browser benchmark, result contract and Cloudflare API |
 
-One repository, one selector implementation and one shared numerical corpus.
+Both backends share Stream-K planning. Portable WGSL has its own cost model.
 The Vulkan API retains `origami::`; WebGPU uses `origami::webgpu::`, allowing both
 backends to link into one native application.
 

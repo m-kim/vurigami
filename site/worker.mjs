@@ -23,9 +23,11 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
       if(path==='/api/config'&&request.method==='GET')return json({submissionsEnabled:enabled(env),leaderboardEnabled:!!env.DB,turnstileSiteKey:enabled(env)?env.TURNSTILE_SITE_KEY:null,buildId:deployment.buildId});
       if(path==='/api/leaderboard'&&request.method==='GET'){
         if(!env.DB)return json({runs:[]});
+        const requested=url.searchParams.get('family');
+        const family=requested && requested===deployment.suite.portableKernelFamily?requested:deployment.suite.kernelFamily;
         const {results}=await env.DB.prepare('SELECT id, gpu, browser, os, device_type, power_source, score, profile, received_at FROM runs WHERE build_id = ? AND suite_id = ? AND kernel_family = ? AND precision = ? ORDER BY score DESC, received_at ASC LIMIT 100')
-          .bind(deployment.buildId,deployment.suite.id,deployment.suite.kernelFamily,deployment.suite.precision).all();
-        return json({buildId:deployment.buildId,suiteId:deployment.suite.id,selfReported:true,runs:results});
+          .bind(deployment.buildId,deployment.suite.id,family,deployment.suite.precision).all();
+        return json({buildId:deployment.buildId,suiteId:deployment.suite.id,kernelFamily:family,selfReported:true,runs:results});
       }
       if(/^\/api\/runs\/[0-9a-f-]{36}$/i.test(path)&&request.method==='GET'){
         if(!env.DB||!env.RAW_RESULTS)throw new HttpError(503,'Result storage is not connected');
@@ -56,7 +58,7 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
         await env.RAW_RESULTS.put(rawKey,JSON.stringify(run),{httpMetadata:{contentType:'application/json'}});
         try{
           const statements=[env.DB.prepare('INSERT INTO runs (id, received_at, build_id, suite_id, kernel_family, precision, gpu, browser, os, driver, device_type, power_source, profile, score, raw_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .bind(run.id,received,deployment.buildId,deployment.suite.id,deployment.suite.kernelFamily,deployment.suite.precision,h.gpu,h.browser,h.os,h.driver,h.deviceType,h.powerSource,summary.profile,summary.score,rawKey)];
+            .bind(run.id,received,deployment.buildId,deployment.suite.id,run.benchmark.kernelFamily,deployment.suite.precision,h.gpu,h.browser,h.os,h.driver,h.deviceType,h.powerSource,summary.profile,summary.score,rawKey)];
           for(const c of summary.cases)statements.push(env.DB.prepare('INSERT INTO case_results (run_id, case_id, median_us, tflops, cv, kernel, extrapolated) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(run.id,c.id,c.p50_us,c.tflops,c.cv,c.kernel,c.extrapolated?1:0));
           await env.DB.batch(statements);
         }catch{
