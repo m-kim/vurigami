@@ -27,7 +27,8 @@ WEBGPU_MUTATIONS=[
  ('output-alias','backends/webgpu/src/webgpu.cpp','require(!overlaps(0,2)&&!overlaps(1,2),','require(true,'),
  ('omitted-reduction','backends/webgpu/src/webgpu.cpp','if(p.selection.split_tiles)pass','if(false)pass'),
  ('public-axes','backends/webgpu/src/webgpu.cpp','uint32_t params[]{g.n,g.m,g.k,','uint32_t params[]{g.m,g.n,g.k,'),
- ('enabled-features','backends/webgpu/src/webgpu.cpp','require(wgpuDeviceHasFeature(d,f),','require(true,'),
+ # Simulate trusting adapter support when the device did not enable the feature.
+ ('enabled-features','backends/webgpu/src/webgpu.cpp','wgpuDeviceHasFeature(attach.device,f)','wgpuAdapterHasFeature(attach.adapter,f)'),
  ('writable-dummy-alias','backends/webgpu/src/webgpu.cpp','views[3]={ctx.dummy,0,1024};','views[3]=bindings.c;views[3].bytes=1024;'),
  ('bind-group-leak','backends/webgpu/src/webgpu.cpp','if(group)wgpuBindGroupRelease(group);','if(false)wgpuBindGroupRelease(group);'),
  ('uniform-values','backends/webgpu/src/webgpu.cpp','std::memcpy(mapped,params,64);','std::memset(mapped,0,64);'),
