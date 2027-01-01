@@ -1,5 +1,6 @@
 add_executable(origami_gpu_adapter "${Vurigami_SOURCE_DIR}/tests/webgpu/adapters/gpu.cpp")
-target_include_directories(origami_gpu_adapter PRIVATE
+target_include_directories(origami_gpu_adapter BEFORE PRIVATE
+    "${Vurigami_SOURCE_DIR}/backends/webgpu/include"
     "${Vurigami_SOURCE_DIR}/tests/support" "${CMAKE_CURRENT_SOURCE_DIR}"
     "${Vurigami_SOURCE_DIR}/backends/webgpu/src")
 target_link_libraries(origami_gpu_adapter PRIVATE Origami::WebGPU)

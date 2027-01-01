@@ -1,5 +1,6 @@
 add_executable(origami_webgpu_bench bench.cpp)
-target_include_directories(origami_webgpu_bench PRIVATE
+target_include_directories(origami_webgpu_bench BEFORE PRIVATE
+    "${Vurigami_SOURCE_DIR}/backends/webgpu/include"
     "${Vurigami_SOURCE_DIR}/tests/support" "${Vurigami_SOURCE_DIR}/backends/webgpu/examples")
 target_link_libraries(origami_webgpu_bench PRIVATE Origami::WebGPU)
 target_compile_features(origami_webgpu_bench PRIVATE cxx_std_20)

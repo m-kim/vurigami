@@ -1,5 +1,6 @@
 #include <origami/webgpu.hpp>
 #include "backend.hpp"
+#include "portable.hpp"
 #include "shaders.hpp"
 #include "shader_source.hpp"
 #include <algorithm>
@@ -14,9 +15,11 @@ namespace {
 void require(bool x,const char* text){if(!x)throw Error(Status::invalid_argument,text);}
 void gpu(bool x,const char* text){if(!x)throw Error(Status::webgpu_error,text);}
 WGPUStringView text(const std::string& s){return {s.data(),s.size()};}
-void features(WGPUDevice d){
-    for(auto f:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
-        require(wgpuDeviceHasFeature(d,f),"device must enable shader-f16, subgroups and subgroup matrices");
+void portable(Capabilities& c){
+    c.supported=true;
+    c.subgroup_matrix=false;
+    c.family="portable-wgsl";
+    c.reason="portable tiled FP32 with packed FP16 inputs";
 }
 void validate(const Gemm& g){
     require(g.orientation==Orientation::TN||g.orientation==Orientation::NT,"unknown orientation");
@@ -36,15 +39,18 @@ Capabilities query(WGPUAdapter adapter){
     wgpuAdapterInfoFreeMembers(info);
     c.family=c.vendor_id==0x10de&&c.device_id==0x1f15?"nvidia-sm75-10de-1f15":"unvalidated-sm75-transfer";
     for(auto feature:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
-        if(!wgpuAdapterHasFeature(adapter,feature)){c.reason="required shader-f16/subgroup-matrix features unavailable";return c;}
-    if(!subgroup){c.reason="this kernel family requires fixed 32-lane subgroups";return c;}
+        if(!wgpuAdapterHasFeature(adapter,feature)){portable(c);return c;}
+    if(!subgroup){portable(c);return c;}
     WGPUAdapterPropertiesSubgroupMatrixConfigs configs=WGPU_ADAPTER_PROPERTIES_SUBGROUP_MATRIX_CONFIGS_INIT;
     info=WGPU_ADAPTER_INFO_INIT;info.nextInChain=&configs.chain;
     gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query matrix configurations");
     for(size_t i=0;i<configs.configCount;i++){const auto& s=configs.configs[i];
-        c.supported|=s.M==16&&s.N==16&&s.K==16&&s.componentType==WGPUSubgroupMatrixComponentType_F16&&s.resultComponentType==WGPUSubgroupMatrixComponentType_F32;
+        c.subgroup_matrix|=s.M==16&&s.N==16&&s.K==16&&s.componentType==WGPUSubgroupMatrixComponentType_F16&&s.resultComponentType==WGPUSubgroupMatrixComponentType_F32;
     }
-    wgpuAdapterInfoFreeMembers(info);c.reason=c.supported?"supported":"16x16x16 FP16/FP32 subgroup matrices required";return c;
+    wgpuAdapterInfoFreeMembers(info);
+    if(!c.subgroup_matrix)portable(c);
+    else {c.supported=true;c.reason="supported";}
+    return c;
 }
 namespace detail {
 struct Context {
@@ -60,7 +66,10 @@ struct Context {
     }
     WGPUComputePipeline pipeline(const origami_layouts::Kernel* kernel,bool tn){
         std::string id=kernel?kernel->id:"reduce",source;
-        if(kernel){
+        if(kernel && !caps.subgroup_matrix){
+            source="const TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+
+                   "u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+portable_wgsl;
+        }else if(kernel){
             source="enable f16;enable chromium_experimental_subgroup_matrix;\nconst TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+"u;const TK:u32="+std::to_string(kernel->depth_u)+"u;const WM:u32="+std::to_string(kernel->wn)+"u;const WN:u32="+std::to_string(kernel->wm)+"u;const THREADS:u32="+std::to_string(kernel->threads)+"u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+gemm_wgsl;
             source=specialize_gemm(std::move(source),kernel->tn,kernel->tm,kernel->depth_u,kernel->wn,kernel->wm,!tn);
         }else source=reduce_wgsl;
@@ -80,8 +89,12 @@ struct Invocation {
 Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Context>()){
     require(attach.device,"attach requires a device");impl_->attach=attach;impl_->caps=query(attach.adapter);
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
-    require(attach.allow_extrapolated_profile||impl_->caps.family=="nvidia-sm75-10de-1f15","unknown device requires explicit permission to use the extrapolated SM75 profile");
-    features(attach.device);gpu(wgpuDeviceGetLimits(attach.device,&impl_->limits)==WGPUStatus_Success,"query enabled device limits");
+    if(impl_->caps.subgroup_matrix){
+        for(auto f:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
+            if(!wgpuDeviceHasFeature(attach.device,f)){portable(impl_->caps);break;}
+    }
+    require(!impl_->caps.subgroup_matrix||attach.allow_extrapolated_profile||impl_->caps.family=="nvidia-sm75-10de-1f15","unknown device requires explicit permission to use the extrapolated SM75 profile");
+    gpu(wgpuDeviceGetLimits(attach.device,&impl_->limits)==WGPUStatus_Success,"query enabled device limits");
     const auto& l=impl_->limits;
     if(l.maxStorageBuffersPerShaderStage<4||l.maxUniformBuffersPerShaderStage<1||l.maxBindingsPerBindGroup<5||l.maxUniformBufferBindingSize<64||l.maxComputeInvocationsPerWorkgroup<256||l.maxComputeWorkgroupSizeX<256)
         throw Error(Status::unsupported_device,"insufficient enabled device binding/reduction limits");
@@ -96,7 +109,8 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->reduction=impl_->pipeline(nullptr,true);
 }
 Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const Gemm& g,const origami_layouts::Plan& choice){
-    require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;const auto& k=choice.kernel;
+    require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
+    if(!ctx->caps.subgroup_matrix)portable_geometry(k);
     bool tn=g.orientation==Orientation::TN;auto a=2ULL*(tn?g.m:g.k)*g.lda,b=2ULL*(tn?g.n:g.k)*g.ldb,c=4ULL*g.n*g.ldc;
     if(a>l.maxStorageBufferBindingSize||b>l.maxStorageBufferBindingSize||c>l.maxStorageBufferBindingSize||choice.workspace>l.maxStorageBufferBindingSize||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||choice.groups>l.maxComputeWorkgroupsPerDimension||(choice.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))
         throw Error(Status::unsupported_operation,"no legal kernel within enabled WebGPU limits");
@@ -112,11 +126,14 @@ Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const G
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     require(impl_!=nullptr,"empty context");validate(g);bool tn=g.orientation==Orientation::TN;
     origami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?origami_layouts::Orientation::TN:origami_layouts::Orientation::NT};
-    auto candidates=origami_layouts::enumerate(problem);const auto& l=impl_->limits;
+    const bool matrix=impl_->caps.subgroup_matrix;
+    auto candidates=matrix?origami_layouts::enumerate(problem):detail::portable_plans(problem);const auto& l=impl_->limits;
     const origami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
-    for(const auto& p:candidates){const auto& k=p.kernel;
+    for(const auto& p:candidates){
+        auto k=p.kernel;
+        if(!matrix)detail::portable_geometry(k);
         if(p.workspace>options.workspace_limit||p.workspace>l.maxStorageBufferBindingSize||p.groups>l.maxComputeWorkgroupsPerDimension||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||(p.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))continue;
-        double score=origami_layouts::score(problem,p,options.warm_cache);
+        double score=matrix?origami_layouts::score(problem,p,options.warm_cache):detail::portable_score(p,options.warm_cache);
         if(score<best_score||(score==best_score&&best&&p.id<best->id)){best=&p;best_score=score;}
     }
     if(!best)throw Error(Status::unsupported_operation,"no legal kernel within shape, workspace and enabled device limits");
