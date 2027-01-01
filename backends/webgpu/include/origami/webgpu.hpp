@@ -11,7 +11,13 @@ enum class Orientation { TN, NT };
 struct Gemm { uint32_t m=0,n=0,k=0,lda=0,ldb=0,ldc=0; Orientation orientation=Orientation::TN; };
 struct BufferView { WGPUBuffer buffer=nullptr; uint64_t offset=0,bytes=0; };
 struct Bindings { BufferView a,b,c,workspace; };
-struct Capabilities { bool supported=false; std::string reason,family; uint32_t vendor_id=0,device_id=0,subgroup_size=0; };
+struct Capabilities {
+    bool supported=false;
+    std::string reason,family;
+    uint32_t vendor_id=0,device_id=0,subgroup_size=0;
+    // True when the adapter supports the 16x16x16 FP16 to FP32 matrix path.
+    bool subgroup_matrix=false;
+};
 Capabilities query(WGPUAdapter adapter);
 struct AttachInfo { WGPUAdapter adapter=nullptr; WGPUDevice device=nullptr; bool allow_extrapolated_profile=false; };
 struct PrepareOptions { uint64_t workspace_limit=32ULL*1024*1024; bool warm_cache=false; };
