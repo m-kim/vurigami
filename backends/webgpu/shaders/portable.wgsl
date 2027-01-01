@@ -52,7 +52,18 @@ fn main(@builtin(workgroup_id) group:vec3<u32>, @builtin(local_invocation_index)
                 }
             }
             workgroupBarrier();
-            for (var q=0u; q<16u; q++) {
+            // Overwrite every row on the first product of this segment, even
+            // when the same workgroup just finished a different output tile.
+            var q = 0u;
+            if (k == lo*p.tk) {
+                let v = vec4<f32>(sb[col],sb[col+1u],sb[col+2u],sb[col+3u]);
+                acc[0] = sa[row]*v;
+                acc[1] = sa[row+1u]*v;
+                acc[2] = sa[row+2u]*v;
+                acc[3] = sa[row+3u]*v;
+                q = 1u;
+            }
+            for (; q<16u; q++) {
                 let j = q*TN+col;
                 let v = vec4<f32>(sb[j],sb[j+1u],sb[j+2u],sb[j+3u]);
                 for (var r=0u; r<4u; r++) {

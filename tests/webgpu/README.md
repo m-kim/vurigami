@@ -43,8 +43,10 @@ python3 tools/webgpu/browser_tests.py --build build/wasm \
 This runs the C++ Wasm contract, four selector smoke tests and the active
 family's numerical checks. The matrix path forces all 46 configurations in
 whole and split modes. The portable path uses public selection for all 18
-tile/orientation combinations and four long-K cases with and without workspace.
-It checks all 631,296 output values, guards, padding and unchanged inputs.
+tile/orientation combinations, long-K cases with and without workspace, and
+the 192×32×576 case in both layouts. Two additional checks require a workgroup
+to cross from a nonzero tile to a zero tile without carrying over its sum.
+It checks all 668,160 output values, guards, padding and unchanged inputs.
 
 `--cpu-only` runs browser Wasm conformance without a GPU. `--smoke-only` runs
 feature discovery and the four selector checks. On macOS pass the installed

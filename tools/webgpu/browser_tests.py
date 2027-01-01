@@ -42,6 +42,13 @@ def portable_requests():
         for direct in (False,True):
             yield dict(id=f'{orientation}/192x32x576/direct={direct}',problem=p,use_selector=True,
                        portable_direct=direct,workspace_limit=33554432,a_f16_bits=a,b_f16_bits=b,repeats=2),expected
+        # Six 32x32 tiles, 36 K blocks each, 32 groups. Group 5 spans
+        # [33,40), crossing from a nonzero tile into an all-zero tile at 36.
+        a,b=numerical.buffers(p,lambda r,q:numerical.h(float(r<32)),
+                               lambda c,q:numerical.h(1))
+        expected=[576.0 if r<32 else 0.0 for c in range(p['n']) for r in range(p['m'])]
+        yield dict(id=f'{orientation}/tile_boundary',problem=p,use_selector=True,
+                   workspace_limit=33554432,a_f16_bits=a,b_f16_bits=b,repeats=2),expected
         for budget in (0,33554432):
             p=numerical.problem(dict(id=orientation,m=32,n=32,depth_u=16),multiplier=1,k=1024)
             a,b=numerical.buffers(p,lambda r,q:numerical.h((r%3-q%7)/8),
@@ -131,6 +138,10 @@ def main():
                             report['gpu_cases']+=1;checked+=len(expected);seen.add(response['result']['kernel'])
                             if portable:
                                 assert response['result']['kernel'].startswith('portable_')
+                                if request_case['id'].endswith('/tile_boundary'):
+                                    result=response['result']
+                                    assert (result['groups'],result['split_tiles'])==(32,6)
+                                    assert '_m32n32k16_' in result['kernel']
                                 direct=request_case.get('portable_direct',False)
                                 assert response['result']['kernel'].startswith('portable_direct_')==direct
                                 assert bool(response['result']['split_tiles'])==(bool(request_case['workspace_limit']) and not direct)
