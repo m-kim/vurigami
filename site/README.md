@@ -11,7 +11,7 @@ leaderboards by kernel family. When timestamp queries are unavailable the site
 measures host time through GPU completion, including submission and readback
 overhead. The runner retries zero-duration batches and discards previous
 samples if it changes the repetition count. If GPU timestamps remain at zero,
-the site restarts the entire suite with host timing. Complete host-timed runs can be submitted to a separate, unranked view.
+the site restarts the entire suite with host timing. The Timing column identifies unranked host results below the ranked GPU results.
 
 ## Build and preview
 
@@ -106,7 +106,7 @@ A static preview without an API still supports local measurements and downloads.
 ## API and data
 
 * `GET /api/config`: public enablement and public Turnstile site key.
-* `GET /api/leaderboard`: up to 100 runs for this build. Use `family` and `timing=gpu|host` to select a view. GPU results are ranked by score and host results are ordered by submission date.
+* `GET /api/leaderboard`: up to 100 runs per timing source for one build. The default is the current build. The response includes available builds for the selected view. Pass `build=<full build ID>` to retrieve a previous ranking. Use `family` and `timing=gpu|host|all` to select a view. The API defaults to GPU timing. The website requests both with `timing=all`. GPU results are ranked by score and host results are ordered by submission date.
 * `POST /api/submit`: `{run, turnstileToken}`. Requires the configured frontend origin,
   explicit enablement, all bindings, server-side Turnstile verification and the
   per-IP limit of six attempts per minute.

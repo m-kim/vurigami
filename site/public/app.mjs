@@ -131,9 +131,9 @@ document.addEventListener('visibilitychange',()=>{if(running&&document.hidden)hi
 $('extrapolate').onchange=controls;$('consent').onchange=controls;
 $('download').onclick=()=>{save();const blob=new Blob([JSON.stringify(run,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`vurigami-${run.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 function selectRunView(){
+  $('build-filter').value='';
   if(!run)return;
   $('family-filter').value=run.benchmark?.kernelFamily===manifest.suite.portableKernelFamily?'portable':'matrix';
-  $('timing-filter').value=run.timing==='host'?'host':'gpu';
 }
 async function leaderboard(){
   const current=++refreshId;
@@ -142,27 +142,44 @@ async function leaderboard(){
   $('leaderboard-status').textContent='Loading community results…';
   try{
     const family=$('family-filter').value==='portable'?manifest.suite.portableKernelFamily:manifest.suite.kernelFamily;
-    const query=new URLSearchParams({family,timing:$('timing-filter').value});
+    const query=new URLSearchParams({family,timing:'all'});
+    const selected=$('build-filter').value;
+    if(selected)query.set('build',selected);
     const response=await fetch(endpoint('leaderboard?'+query));
     if(!response.ok)throw Error('Could not load community results');
     const data=await response.json();
     if(current!==refreshId)return;
+    if(data.buildId!==(selected||manifest.buildId))throw Error('The requested build is unavailable.');
+    const previous=(data.builds??[]).filter(b=>b.build_id!==manifest.buildId);
+    const builds=$('build-filter');
+    builds.replaceChildren(new Option('Current · '+manifest.buildId.slice(0,12),''));
+    for(const b of previous){
+      const date=new Date(b.latest).toLocaleDateString();
+      builds.add(new Option(`${date} · ${b.build_id.slice(0,12)} (${b.count})`,b.build_id));
+    }
+    builds.value=selected;
     const rows=data.runs.map(r=>{
       const row=document.createElement('tr');
       cell(row,r.gpu);cell(row,[r.browser,r.os].filter(Boolean).join(' / '));
       cell(row,(r.submatrix_type==='4x4x16'?'Portable WGSL · ':'Subgroup · ')+r.submatrix_type.replaceAll('x','×'));
-      cell(row,r.timing==='host'?'Host · unranked':'GPU');
+      cell(row,r.timing==='host'?'Host · unranked':'GPU · ranked');
       cell(row,Number(r.score).toFixed(3),'number');cell(row,r.profile);
       cell(row,new Date(r.received_at).toLocaleDateString());cell(row,'').append(recordLink(r.id));
       return row;
     });
     $('leaderboard-rows').replaceChildren(...rows);
-    $('leaderboard-status').textContent=rows.length?(data.ranked?'GPU timings ranked by throughput.':'Unranked host timings, newest first.'):'No results in this view yet.';
+    const gpu=data.runs.filter(r=>r.timing==='gpu').length;
+    $('leaderboard-status').textContent=rows.length
+      ? `${gpu} ranked GPU · ${rows.length-gpu} unranked host`
+      : previous.length?'No results for this build. Select an earlier benchmark build to see saved runs.':'No results in this view yet.';
   }catch(e){if(current===refreshId)$('leaderboard-status').textContent=String(e);}
 }
 $('refresh').onclick=leaderboard;
-$('family-filter').onchange=leaderboard;
-$('timing-filter').onchange=leaderboard;
+$('build-filter').onchange=leaderboard;
+$('family-filter').onchange=()=>{
+  $('build-filter').value='';
+  leaderboard();
+};
 $('submission').addEventListener('toggle',async()=>{
   if(!$('submission').open||!config.submissionsEnabled||widget!==undefined)return;
   try{

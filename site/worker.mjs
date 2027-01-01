@@ -43,13 +43,27 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
         if(!env.DB)return json({runs:[]});
         const requested=url.searchParams.get('family');
         const family=requested && requested===deployment.suite.portableKernelFamily?requested:deployment.suite.kernelFamily;
-        const timing=url.searchParams.get('timing')==='host'?'host':'gpu';
-        const order=timing==='gpu'?'score DESC, received_at ASC':'received_at DESC';
-        const {results}=await env.DB.prepare(`SELECT id, gpu, browser, os, device_type, power_source, score, profile, received_at, timing, submatrix_type
-          FROM runs WHERE build_id = ? AND suite_id = ? AND kernel_family = ? AND precision = ? AND timing = ?
-          ORDER BY ${order} LIMIT 100`)
-          .bind(deployment.buildId,deployment.suite.id,family,deployment.suite.precision,timing).all();
-        return json({buildId:deployment.buildId,suiteId:deployment.suite.id,kernelFamily:family,timing,ranked:timing==='gpu',selfReported:true,runs:results});
+        const source=url.searchParams.get('timing');
+        const timing=['host','all'].includes(source)?source:'gpu';
+        const sources=timing==='all'?['gpu','host']:[timing];
+        const buildId=url.searchParams.get('build')??deployment.buildId;
+        if(!/^[0-9a-f]{64}$/.test(buildId))throw new HttpError(400,'Invalid build ID');
+        const cohort=[deployment.suite.id,family,deployment.suite.precision];
+        const {results:builds}=await env.DB.prepare(`SELECT build_id, COUNT(*) AS count, MAX(received_at) AS latest
+          FROM runs WHERE suite_id = ? AND kernel_family = ? AND precision = ? AND timing IN (?, ?)
+          GROUP BY build_id ORDER BY latest DESC`)
+          .bind(...cohort,sources[0],sources.at(-1)).all();
+        // Limit each source independently so a full GPU ranking never hides host results.
+        const runs=[];
+        for(const clock of sources){
+          const order=clock==='gpu'?'score DESC, received_at ASC':'received_at DESC';
+          const {results}=await env.DB.prepare(`SELECT id, gpu, browser, os, device_type, power_source, score, profile, received_at, timing, submatrix_type
+            FROM runs WHERE build_id = ? AND suite_id = ? AND kernel_family = ? AND precision = ? AND timing = ?
+            ORDER BY ${order} LIMIT 100`)
+            .bind(buildId,...cohort,clock).all();
+          runs.push(...results);
+        }
+        return json({buildId,builds,suiteId:deployment.suite.id,kernelFamily:family,timing,ranked:timing==='gpu',selfReported:true,runs});
       }
       if(/^\/api\/runs\/[0-9a-f-]{36}$/i.test(path)&&request.method==='GET'){
         if(!env.DB)throw new HttpError(503,'Result storage is not connected');

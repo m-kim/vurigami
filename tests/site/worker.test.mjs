@@ -34,7 +34,17 @@ test('leaderboard filters exact build cohort and server recomputes score',async(
   assert.equal((await handler(request(run),env)).status,201);
   const row=sqlite.prepare('SELECT score FROM runs').get();assert.ok(Math.abs(row.score-fixture.expected.score)<1e-14);
   const other=createHandler({...manifest,buildId:'c'.repeat(64)},challenge);
-  assert.equal((await (await other(new Request('https://benchmark.example/api/leaderboard'),env)).json()).runs.length,0);sqlite.close();
+  const list=query=>other(new Request('https://benchmark.example/api/leaderboard'+query),env);
+  const current=await (await list('')).json();
+  assert.equal(current.runs.length,0);
+  assert.deepEqual(current.builds.map(b=>[b.build_id,b.count]),[[manifest.buildId,1]]);
+  const archived=await (await list('?build='+manifest.buildId)).json();
+  assert.equal(archived.buildId,manifest.buildId);
+  assert.deepEqual(archived.runs.map(r=>r.id),[run.id]);
+  assert.deepEqual((await (await list('?timing=host')).json()).builds,[]);
+  assert.equal((await list('?build=bad')).status,400);
+  assert.equal((await other(request(run),env)).status,400);
+  sqlite.close();
 });
 test('duplicate run IDs cannot overwrite accepted raw records',async()=>{
   const {env,sqlite,objects}=environment(),handler=createHandler(manifest,challenge);
@@ -112,5 +122,28 @@ test('D1-only mode rolls back the JSON and all summaries on a failed case',async
   sqlite.exec("CREATE TRIGGER fail_case BEFORE INSERT ON case_results BEGIN SELECT RAISE(ABORT, 'forced failure'); END;");
   assert.equal((await createHandler(manifest,challenge)(request(),env)).status,503);
   for(const table of ['runs','case_results','run_records'])assert.equal(sqlite.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
+  sqlite.close();
+});
+
+test('combined leaderboard includes unranked host results after GPU results across build changes',async()=>{
+  const {env,sqlite}=environment(),handler=createHandler(manifest,challenge);
+  const host=structuredClone(validRun);
+  host.id=crypto.randomUUID();
+  host.timing='host';
+  for(const {response:{result:r}} of host.cases){
+    r.timing='host';r.timestamp_ticks_ns=[];r.measured_host_ns=r.measured_gpu_ns;
+    delete r.measured_gpu_ns;
+  }
+  assert.equal((await handler(request(host),env)).status,201);
+  assert.equal((await handler(request(),env)).status,201);
+  const other=createHandler({...manifest,buildId:'c'.repeat(64)},challenge);
+  const list=async query=>(await (await other(new Request('https://benchmark.example/api/leaderboard?'+query),env)).json());
+  const current=await list('timing=all');
+  assert.equal(current.runs.length,0);
+  assert.equal(current.builds[0].count,2);
+  const combined=await list('timing=all&build='+manifest.buildId);
+  assert.deepEqual(combined.runs.map(r=>[r.id,r.timing]),[[validRun.id,'gpu'],[host.id,'host']]);
+  assert.equal(combined.ranked,false);
+  assert.deepEqual((await list('timing=host&build='+manifest.buildId)).runs.map(r=>r.id),[host.id]);
   sqlite.close();
 });
