@@ -29,20 +29,17 @@ test('complete submission persists raw JSON plus transactional SQL summaries, th
   const download=await handler(new Request(`https://benchmark.example/api/runs/${validRun.id}`),env);assert.equal(download.status,200);assert.equal((await download.json()).id,validRun.id);
   sqlite.close();
 });
-test('leaderboard filters exact build cohort and server recomputes score',async()=>{
+test('leaderboard groups builds by suite version and precision while submissions require the live build',async()=>{
   const {env,sqlite}=environment(),handler=createHandler(manifest,challenge),run=structuredClone(validRun);run.score=1e9;
   assert.equal((await handler(request(run),env)).status,201);
   const row=sqlite.prepare('SELECT score FROM runs').get();assert.ok(Math.abs(row.score-fixture.expected.score)<1e-14);
   const other=createHandler({...manifest,buildId:'c'.repeat(64)},challenge);
-  const list=query=>other(new Request('https://benchmark.example/api/leaderboard'+query),env);
-  const current=await (await list('')).json();
-  assert.equal(current.runs.length,0);
-  assert.deepEqual(current.builds.map(b=>[b.build_id,b.count]),[[manifest.buildId,1]]);
-  const archived=await (await list('?build='+manifest.buildId)).json();
-  assert.equal(archived.buildId,manifest.buildId);
-  assert.deepEqual(archived.runs.map(r=>r.id),[run.id]);
-  assert.deepEqual((await (await list('?timing=host')).json()).builds,[]);
-  assert.equal((await list('?build=bad')).status,400);
+  const list=async handler=>(await (await handler(new Request('https://benchmark.example/api/leaderboard'),env)).json()).runs;
+  assert.deepEqual((await list(other)).map(r=>[r.id,r.build_id]),[[run.id,manifest.buildId]]);
+  for(const change of [{id:'another-version'},{precision:'another-precision'}]){
+    const different=createHandler({...manifest,suite:{...manifest.suite,...change}},challenge);
+    assert.deepEqual(await list(different),[]);
+  }
   assert.equal((await other(request(run),env)).status,400);
   sqlite.close();
 });
@@ -101,6 +98,12 @@ test('portable GPU timings have a separate leaderboard',async()=>{
   const list=async suffix=>(await (await handler(new Request('https://benchmark.example/api/leaderboard'+suffix),env)).json()).runs;
   assert.equal((await list('')).length,0);
   assert.equal((await list('?family=portable-v1')).length,1);
+  const matrix={...validRun,id:crypto.randomUUID()};
+  assert.equal((await handler(request(matrix),env)).status,201);
+  assert.deepEqual((await list('')).map(r=>r.id),[matrix.id]);
+  assert.deepEqual((await list('?family=portable-v1')).map(r=>r.id),[run.id]);
+  const all=await list('?family=all&timing=all');
+  assert.deepEqual(new Set(all.map(r=>r.id)),new Set([run.id,matrix.id]));
   sqlite.close();
 });
 
@@ -138,12 +141,14 @@ test('combined leaderboard includes unranked host results after GPU results acro
   assert.equal((await handler(request(),env)).status,201);
   const other=createHandler({...manifest,buildId:'c'.repeat(64)},challenge);
   const list=async query=>(await (await other(new Request('https://benchmark.example/api/leaderboard?'+query),env)).json());
-  const current=await list('timing=all');
-  assert.equal(current.runs.length,0);
-  assert.equal(current.builds[0].count,2);
-  const combined=await list('timing=all&build='+manifest.buildId);
-  assert.deepEqual(combined.runs.map(r=>[r.id,r.timing]),[[validRun.id,'gpu'],[host.id,'host']]);
+  const newer=structuredClone(validRun);
+  newer.id=crypto.randomUUID();
+  newer.benchmark.buildId='c'.repeat(64);
+  assert.equal((await other(request(newer),env)).status,201);
+  const combined=await list('timing=all&family=all');
+  assert.deepEqual(combined.runs.map(r=>r.timing),['gpu','gpu','host']);
+  assert.deepEqual(new Set(combined.runs.map(r=>r.build_id)),new Set([manifest.buildId,newer.benchmark.buildId]));
   assert.equal(combined.ranked,false);
-  assert.deepEqual((await list('timing=host&build='+manifest.buildId)).runs.map(r=>r.id),[host.id]);
+  assert.deepEqual((await list('timing=host')).runs.map(r=>r.id),[host.id]);
   sqlite.close();
 });

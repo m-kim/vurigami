@@ -41,29 +41,30 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
       if(path==='/api/config'&&request.method==='GET')return json({submissionsEnabled:enabled(env),leaderboardEnabled:!!env.DB,turnstileSiteKey:enabled(env)?env.TURNSTILE_SITE_KEY:null,buildId:deployment.buildId});
       if(path==='/api/leaderboard'&&request.method==='GET'){
         if(!env.DB)return json({runs:[]});
+        const {id:suiteId,precision,kernelFamily,portableKernelFamily}=deployment.suite;
         const requested=url.searchParams.get('family');
-        const family=requested && requested===deployment.suite.portableKernelFamily?requested:deployment.suite.kernelFamily;
+        const family=requested==='all'?'all':requested && requested===portableKernelFamily?requested:kernelFamily;
         const source=url.searchParams.get('timing');
         const timing=['host','all'].includes(source)?source:'gpu';
-        const sources=timing==='all'?['gpu','host']:[timing];
-        const buildId=url.searchParams.get('build')??deployment.buildId;
-        if(!/^[0-9a-f]{64}$/.test(buildId))throw new HttpError(400,'Invalid build ID');
-        const cohort=[deployment.suite.id,family,deployment.suite.precision];
-        const {results:builds}=await env.DB.prepare(`SELECT build_id, COUNT(*) AS count, MAX(received_at) AS latest
-          FROM runs WHERE suite_id = ? AND kernel_family = ? AND precision = ? AND timing IN (?, ?)
-          GROUP BY build_id ORDER BY latest DESC`)
-          .bind(...cohort,sources[0],sources.at(-1)).all();
-        // Limit each source independently so a full GPU ranking never hides host results.
-        const runs=[];
-        for(const clock of sources){
-          const order=clock==='gpu'?'score DESC, received_at ASC':'received_at DESC';
-          const {results}=await env.DB.prepare(`SELECT id, gpu, browser, os, device_type, power_source, score, profile, received_at, timing, submatrix_type
-            FROM runs WHERE build_id = ? AND suite_id = ? AND kernel_family = ? AND precision = ? AND timing = ?
-            ORDER BY ${order} LIMIT 100`)
-            .bind(buildId,...cohort,clock).all();
-          runs.push(...results);
-        }
-        return json({buildId,builds,suiteId:deployment.suite.id,kernelFamily:family,timing,ranked:timing==='gpu',selfReported:true,runs});
+        // Rank within each family across builds of the same suite version.
+        // Apply the limit independently so GPU runs cannot crowd out host runs.
+        const {results:runs}=await env.DB.prepare(`WITH grouped AS (
+          SELECT id, build_id, kernel_family, gpu, browser, os, device_type, power_source,
+                 score, profile, received_at, timing, submatrix_type,
+                 ROW_NUMBER() OVER (PARTITION BY timing, kernel_family ORDER BY
+                   CASE WHEN timing='gpu' THEN score END DESC,
+                   CASE WHEN timing='gpu' THEN received_at END ASC, received_at DESC, id) AS position
+          FROM runs WHERE suite_id = ? AND precision = ?
+            AND kernel_family IN (?, ?) AND (? = 'all' OR kernel_family = ?)
+            AND (? = 'all' OR timing = ?)
+        )
+        SELECT id, build_id, kernel_family, gpu, browser, os, device_type, power_source,
+               score, profile, received_at, timing, submatrix_type
+        FROM grouped WHERE position <= 100
+        ORDER BY timing, CASE WHEN timing='gpu' THEN kernel_family END,
+                 CASE WHEN timing='gpu' THEN position END, received_at DESC, id`)
+          .bind(suiteId,precision,kernelFamily,portableKernelFamily??kernelFamily,family,family,timing,timing).all();
+        return json({suiteId,kernelFamily:family,timing,ranked:timing==='gpu',selfReported:true,runs});
       }
       if(/^\/api\/runs\/[0-9a-f-]{36}$/i.test(path)&&request.method==='GET'){
         if(!env.DB)throw new HttpError(503,'Result storage is not connected');

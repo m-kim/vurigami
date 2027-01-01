@@ -41,9 +41,10 @@ path runs with standard WebGPU. The site cannot change browser flags.
 The build copies only the static frontend, C++ runner glue/Wasm and generated
 manifest. It includes hashes of the frozen suite, runner artifacts and relevant
 sources. The frontend verifies Wasm bytes and script integrity before execution.
-The server bundles the same manifest. Builds with different fingerprints are
-separate leaderboard cohorts. Hashes identify a build; they do not attest that
-an arbitrary client's submitted numbers are authentic.
+The server bundles the same manifest. Each submission must match the deployed build.
+The leaderboard combines builds of the same suite version and shows the first
+12 characters of each build ID. The full ID is available in the cell title and
+the downloaded JSON. Build hashes identify software versions. All timings are self-reported.
 
 ## Measurement contract
 
@@ -72,8 +73,8 @@ floating-point serialization tolerance.
 Results show per-case median microseconds, TFLOP/s, coefficient of variation,
 kernel and checks. The headline comparison is the geometric mean of all ten
 per-case throughputs, not a workload-frequency-weighted inference estimate.
-Only complete, uninterrupted, correctly checked runs with the exact deployment
-suite/build/precision/kernel family are ranked. Profile labels describe the
+Only complete, uninterrupted, checked GPU runs are ranked. Rankings are
+separate for each suite version, precision and kernel family. Profile labels describe the
 library's calibration status, not a hardware certification. In the current
 library NT selections already carry the extrapolated flag, including on SM75.
 
@@ -106,7 +107,7 @@ A static preview without an API still supports local measurements and downloads.
 ## API and data
 
 * `GET /api/config`: public enablement and public Turnstile site key.
-* `GET /api/leaderboard`: up to 100 runs per timing source for one build. The default is the current build. The response includes available builds for the selected view. Pass `build=<full build ID>` to retrieve a previous ranking. Use `family` and `timing=gpu|host|all` to select a view. The API defaults to GPU timing. The website requests both with `timing=all`. GPU results are ranked by score and host results are ordered by submission date.
+* `GET /api/leaderboard` returns up to 100 results per timing source and kernel family for the deployed suite ID and precision across all builds. Each row includes `build_id`. The website requests `family=all&timing=all` by default. Pass a specific kernel family ID or `timing=gpu|host` to narrow the view. Omitting both parameters defaults to subgroup GPU results. GPU results are ranked within each family, followed by unranked host results ordered by submission date.
 * `POST /api/submit`: `{run, turnstileToken}`. Requires the configured frontend origin,
   explicit enablement, all bindings, server-side Turnstile verification and the
   per-IP limit of six attempts per minute.
