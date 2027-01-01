@@ -8,8 +8,10 @@ def check(executable):
     for dtype in ("FP16", "BF16"):
         for layout in ("TN", "NT", "NN", "TT"):
             problem = dict(m=192, n=32, k=576, orientation=layout, input_type=dtype)
+            # Dawn returned windows in 393216 ns increments on RADV. A 500 us
+            # target could expire before calibration grew past a zero reading.
             requests.append(dict(op="benchmark", id=len(requests), problem=problem,
-                                 samples=3, max_repetitions=128, target_us=500,
+                                 samples=3, max_repetitions=128, target_us=5000,
                                  allow_host_timing=True))
     for field in ("orientation", "input_type"):
         bad = dict(requests[0]["problem"], **{field: "invalid"})
