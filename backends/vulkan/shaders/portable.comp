@@ -3,7 +3,16 @@
 layout(constant_id=0) const uint TM=16;
 layout(constant_id=1) const uint TN=16;
 layout(local_size_x_id=6) in;
-layout(constant_id=7) const uint TRANSPOSE=0;
+layout(constant_id=7) const uint INPUT_FORMAT=0;
+// Internal A is public B, internal B is public A (C is transposed).
+const uint ORIENTATION = INPUT_FORMAT & 3u;
+const bool ROWS_FIRST = ORIENTATION == 1u || ORIENTATION == 3u;
+const bool COLS_FIRST = ORIENTATION == 1u || ORIENTATION == 2u;
+vec2 unpack_pair(uint bits) {
+    if ((INPUT_FORMAT & 4u)==0u) return unpackHalf2x16(bits);
+    // BF16 is the high half of FP32, including the full exponent.
+    return uintBitsToFloat(uvec2(bits << 16, bits & 0xffff0000u));
+}
 layout(push_constant) uniform Shape {
     uint M,N,K,lda,ldb,ldc,tm,tn,tk,mode,parts,groups,slots;
 } p;
@@ -27,21 +36,21 @@ void main(){
         for(uint k=lo*16;k<hi*16;k+=16){
             barrier();
             for(uint i=lane*2;i<TM*16;i+=gl_WorkGroupSize.x*2){
-                if(TRANSPOSE!=0){
-                    vec2 v=unpackHalf2x16(a[((k+i/TM)*p.lda+bm+i%TM)/2]);
+                if(ROWS_FIRST){
+                    vec2 v=unpack_pair(a[((k+i/TM)*p.lda+bm+i%TM)/2]);
                     sa[i]=v.x;sa[i+1]=v.y;
                 }else{
-                    vec2 v=unpackHalf2x16(a[((bm+i/16)*p.lda+k+i%16)/2]);
+                    vec2 v=unpack_pair(a[((bm+i/16)*p.lda+k+i%16)/2]);
                     uint j=(i%16)*TM+i/16;
                     sa[j]=v.x;sa[j+TM]=v.y;
                 }
             }
             for(uint i=lane*2;i<TN*16;i+=gl_WorkGroupSize.x*2){
-                if(TRANSPOSE!=0){
-                    vec2 v=unpackHalf2x16(b[((k+i/TN)*p.ldb+bn+i%TN)/2]);
+                if(COLS_FIRST){
+                    vec2 v=unpack_pair(b[((k+i/TN)*p.ldb+bn+i%TN)/2]);
                     sb[i]=v.x;sb[i+1]=v.y;
                 }else{
-                    vec2 v=unpackHalf2x16(b[((bn+i/16)*p.ldb+k+i%16)/2]);
+                    vec2 v=unpack_pair(b[((bn+i/16)*p.ldb+k+i%16)/2]);
                     uint j=(i%16)*TN+i/16;
                     sb[j]=v.x;sb[j+TN]=v.y;
                 }

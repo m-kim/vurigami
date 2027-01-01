@@ -55,11 +55,11 @@
     },
     "shaders/portable.comp": {
       "source": "backends/webgpu/shaders/portable.wgsl",
-      "sha256": "2beec7e0a00c4743254e3cc7c81260d6e97a95fd6bff168ed67f5eaf5367dcc6"
+      "sha256": "b6fe47b8812aede2c5cb51b0a32f20176190a501eb076eb455c3e98f3361c1b8"
     },
     "src/portable_spv.inc": {
       "source": "shaders/portable.comp",
-      "binary_sha256": "ffc5b4aea70379c755c0af9c4547b9687f97aa70ff62f30f0531b432fb9a060f"
+      "binary_sha256": "d72823d02ead88db49a1e1d9e977216f591ba4bd1a3db39e0a7b7cf64141d662"
     }
   },
   "source_path_manifest": "5d4c8c753e207a9f9112ee5935256442221b97ca:backends/vulkan/provenance.json"

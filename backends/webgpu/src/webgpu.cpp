@@ -39,13 +39,14 @@ Capabilities portable(Capabilities& c,const char* reason){
     c.reason=reason;
     return c;
 }
-void validate(const Gemm& g){
-    require(g.orientation==Orientation::TN||g.orientation==Orientation::NT,"unknown orientation");
+vurigami_layouts::Problem validate(const Gemm& g){
+    const vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,g.orientation,g.input_type};
+    require(problem.valid_format(),"unknown orientation or input type");
     require(g.m&&g.n&&g.k,"zero GEMM dimension");
-    const bool tn=g.orientation==Orientation::TN;
-    require(g.lda>=(tn?g.k:g.m)&&g.ldb>=(tn?g.k:g.n)&&g.ldc>=g.m,"invalid leading dimensions");
-    if(uint64_t(tn?g.m:g.k)*g.lda>UINT32_MAX||uint64_t(tn?g.n:g.k)*g.ldb>UINT32_MAX||uint64_t(g.n)*g.ldc>UINT32_MAX)
+    require(problem.valid_strides(),"invalid leading dimensions");
+    if(!problem.fits_index())
         throw Error(Status::unsupported_operation,"operation exceeds 32-bit shader indexing");
+    return problem;
 }
 }
 static Capabilities query_adapter(WGPUAdapter adapter,bool probe){
@@ -116,11 +117,13 @@ struct Context {
         if(layout)wgpuPipelineLayoutRelease(layout);
         if(descriptors)wgpuBindGroupLayoutRelease(descriptors);
     }
-    WGPUComputePipeline pipeline(const vurigami_layouts::Kernel* kernel,bool tn,bool direct=false){
+    WGPUComputePipeline pipeline(const vurigami_layouts::Kernel* kernel,const vurigami_layouts::Problem& problem,
+                                 bool matrix=false,bool direct=false){
+        const bool tn=problem.orientation==Orientation::TN;
         std::string id=kernel?kernel->id:"reduce",source;
-        if(kernel && !caps.subgroup_matrix){
+        if(kernel && !matrix){
             source="const TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+
-                   "u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+portable_wgsl;
+                   "u;const INPUT_FORMAT:u32="+std::to_string(problem.portable_format())+"u;\n"+portable_wgsl;
         }else if(kernel){
             source="enable f16;enable chromium_experimental_subgroup_matrix;\nconst TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+"u;const TK:u32="+std::to_string(kernel->depth_u)+"u;const WM:u32="+std::to_string(kernel->wn)+"u;const WN:u32="+std::to_string(kernel->wm)+"u;const THREADS:u32="+std::to_string(kernel->threads)+"u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+gemm_wgsl;
             if(caps.requires_subgroup_size_control){
@@ -166,29 +169,30 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->layout=wgpuDeviceCreatePipelineLayout(attach.device,&li);gpu(impl_->layout,"create pipeline layout");
     WGPUBufferDescriptor bi=WGPU_BUFFER_DESCRIPTOR_INIT;bi.size=1024;bi.usage=WGPUBufferUsage_Storage;
     impl_->dummy=wgpuDeviceCreateBuffer(attach.device,&bi);gpu(impl_->dummy,"create unused scratch buffer");
-    impl_->reduction=impl_->pipeline(nullptr,true);
+    impl_->reduction=impl_->pipeline(nullptr,{});
 }
 Plan detail::Access::prepare_exact(const vurigami::webgpu::Context& owner,const Gemm& g,const vurigami_layouts::Plan& choice,bool direct){
-    require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
-    if(direct)require(!ctx->caps.subgroup_matrix && choice.groups==choice.tiles,"direct requires whole portable tiles");
-    if(!ctx->caps.subgroup_matrix)portable_geometry(k,direct);
-    if(ctx->caps.matrix_size==8)k.id="matrix8_"+k.id;
-    bool tn=g.orientation==Orientation::TN;auto a=2ULL*(tn?g.m:g.k)*g.lda,b=2ULL*(tn?g.n:g.k)*g.ldb,c=4ULL*g.n*g.ldc;
+    require(owner.impl_!=nullptr,"empty context");auto problem=validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
+    const bool matrix=ctx->caps.subgroup_matrix && vurigami_layouts::cooperative(g.orientation,g.input_type);
+    if(direct)require(!matrix && choice.groups==choice.tiles,"direct requires whole portable tiles");
+    if(!matrix)portable_geometry(k,direct);
+    if(matrix && ctx->caps.matrix_size==8)k.id="matrix8_"+k.id;
+    const bool tn=g.orientation==Orientation::TN;
+    const auto a=2*problem.a_elements(),b=2*problem.b_elements(),c=4*problem.c_elements();
     if(a>l.maxStorageBufferBindingSize||b>l.maxStorageBufferBindingSize||c>l.maxStorageBufferBindingSize||choice.workspace>l.maxStorageBufferBindingSize||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||choice.groups>l.maxComputeWorkgroupsPerDimension||(choice.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))
         throw Error(Status::unsupported_operation,"no legal kernel within enabled WebGPU limits");
     auto p=std::make_shared<detail::Plan>();p->context=ctx;p->problem=g;p->selection=choice;
-    p->info={k.id,ctx->caps.family,k.tm,k.tn,k.depth_u,choice.groups,choice.split_tiles,choice.workspace,a,b,c,!tn||ctx->caps.family!="nvidia-sm75-10de-1f15"};
+    p->info={k.id,matrix?ctx->caps.family:"portable-wgsl",k.tm,k.tn,k.depth_u,choice.groups,choice.split_tiles,choice.workspace,a,b,c,!matrix||!tn||ctx->caps.family!="nvidia-sm75-10de-1f15"};
     std::lock_guard<std::mutex> lock(ctx->mutex);auto found=ctx->pipelines.find(k.id);
     if(found==ctx->pipelines.end()){
-        auto pipeline=ctx->pipeline(&k,tn,direct);
+        auto pipeline=ctx->pipeline(&k,problem,matrix,direct);
         try{found=ctx->pipelines.emplace(k.id,pipeline).first;}catch(...){wgpuComputePipelineRelease(pipeline);throw;}
     }
     p->pipeline=found->second;return vurigami::webgpu::Plan(p);
 }
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
-    require(impl_!=nullptr,"empty context");validate(g);bool tn=g.orientation==Orientation::TN;
-    vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,tn?vurigami_layouts::Orientation::TN:vurigami_layouts::Orientation::NT};
-    const bool matrix=impl_->caps.subgroup_matrix;
+    require(impl_!=nullptr,"empty context");const auto problem=validate(g);
+    const bool matrix=impl_->caps.subgroup_matrix && vurigami_layouts::cooperative(g.orientation,g.input_type);
     const bool direct=!matrix && options.portable_direct;
     auto candidates=matrix?vurigami_layouts::enumerate(problem):vurigami_layouts::portable_plans(problem);const auto& l=impl_->limits;
     const vurigami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();

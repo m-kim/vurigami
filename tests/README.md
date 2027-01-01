@@ -155,3 +155,27 @@ from this directory; those files are not copied into either backend.
 `cmake --preset combined` builds and tests both native backends. The installed
 consumer at `tests/combined` exercises both APIs in one process. The installed
 core consumer at `tests/core/consumer` requires neither GPU SDK.
+
+## Matrix format checks
+
+`vurigami_core_formats` checks catalogues, scores, extents and invalid layouts
+without a GPU SDK. Enable `VURIGAMI_GPU_TESTS` for Vulkan or
+`VURIGAMI_WEBGPU_GPU_TESTS` for native Dawn. With the corresponding backends
+built, run `ctest --test-dir build -R '_formats$' --output-on-failure`.
+The GPU cases use padded storage, non-square shapes, distinct values for each
+operand and BF16 exponents beyond the FP16 range. They check every output.
+With `VURIGAMI_BUILD_BENCHMARKS=ON`, the same filter includes short tests of
+the synthetic input generator, error checking and timestamp units. Those
+cases need the benchmark tools' own timing and buffer capabilities.
+
+Both native benchmark tools accept a JSON line such as
+
+```json
+{"op":"benchmark","problem":{"m":192,"n":32,"k":576,"orientation":"TT","input_type":"BF16"},"samples":3}
+```
+
+The GPU test adapters accept `use_selector: true`, explicit `lda`, `ldb`,
+`ldc` and either `a_bf16_bits` and `b_bf16_bits` or the original
+`a_f16_bits` and `b_f16_bits`. See [the test client](scripts/check_selector_formats.py).
+The forced-kernel protocol keeps the original FP16 TN and NT catalogue.
+For native Dawn tests on other adapters, set `VURIGAMI_ALLOW_ANY_ADAPTER=1`.

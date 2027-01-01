@@ -1,4 +1,5 @@
 #pragma once
+#include <vurigami/core/gemm.hpp>
 #include <webgpu/webgpu.h>
 #include <cstdint>
 #include <memory>
@@ -7,8 +8,10 @@
 namespace vurigami::webgpu {
 enum class Status { unsupported_device, unsupported_operation, invalid_argument, webgpu_error };
 class Error : public std::runtime_error { public: Status status; Error(Status s,const std::string& m):std::runtime_error(m),status(s){} };
-enum class Orientation { TN, NT };
-struct Gemm { uint32_t m=0,n=0,k=0,lda=0,ldb=0,ldc=0; Orientation orientation=Orientation::TN; };
+using vurigami_layouts::Orientation;
+using vurigami_layouts::InputType;
+struct Gemm { uint32_t m=0,n=0,k=0,lda=0,ldb=0,ldc=0; Orientation orientation=Orientation::TN;
+    InputType input_type=InputType::FP16; };
 struct BufferView { WGPUBuffer buffer=nullptr; uint64_t offset=0,bytes=0; };
 struct Bindings { BufferView a,b,c,workspace; };
 struct Capabilities {

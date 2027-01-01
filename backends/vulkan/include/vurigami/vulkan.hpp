@@ -1,4 +1,5 @@
 #pragma once
+#include <vurigami/core/gemm.hpp>
 #include <vulkan/vulkan.h>
 #include <cstdint>
 #include <memory>
@@ -12,11 +13,13 @@ public:
     Status status;
     Error(Status s, const std::string& message) : std::runtime_error(message), status(s) {}
 };
-enum class Orientation { TN, NT }; // BLAS column-major convention
+using vurigami_layouts::Orientation;
+using vurigami_layouts::InputType;
 struct Gemm {
     uint32_t m=0, n=0, k=0, lda=0, ldb=0, ldc=0;
     Orientation orientation=Orientation::TN;
-    // v0: FP16 A/B, FP32 accumulation/output, C = op(A) * op(B).
+    InputType input_type=InputType::FP16;
+    // FP16 or BF16 A/B, FP32 accumulation and output.
 };
 struct BufferView { VkBuffer buffer=VK_NULL_HANDLE; VkDeviceSize offset=0, bytes=0; };
 struct Bindings { BufferView a, b, c, workspace; };

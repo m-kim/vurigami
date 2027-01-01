@@ -14,11 +14,11 @@ macrotiles per orientation. Only the 16×16×16 TN profile on NVIDIA
 `10de:1f15` (SM75, RTX 2060 Mobile) is calibrated. Other devices, 8×8×8 and
 NT use extrapolated rankings, flagged by `PlanInfo::extrapolated_profile`.
 
-The portable Vulkan 1.2 compute path uses packed FP16 inputs, FP32 vectors
+The portable Vulkan 1.2 compute path uses packed FP16 or BF16 inputs, FP32 vectors
 and a 4×4 output block per invocation. It shares WebGPU's nine tile geometries
 per orientation, 16-wide K steps and Stream-K scheduling. It needs no optional
 matrix, subgroup or FP16 features. It runs when hardware support or enabled
-features are missing, or when no cooperative tile fits a particular GEMM.
+features are missing, when no cooperative tile fits, and for all BF16, NN and TT requests.
 The query reports the preferred device path. Check `plan.info().matrix_size`
 for the actual selection (4, 8 or 16). A 4 indicates the software tile size.
 
@@ -124,14 +124,11 @@ command buffers require the application's normal external synchronization.
 
 ## Initial operation coverage
 
-* `C = op(A) * op(B)`, FP16 inputs, FP32 accumulation/output, alpha=1, beta=0.
-* Column-major TN and NT; all leading dimensions are in elements.
-* TN: `A[q + row*lda]`, `B[q + col*ldb]`.
-* NT: `A[row + q*lda]`, `B[col + q*ldb]`.
-* Output: `C[row + col*ldc]`. Padded leading dimensions are supported when legal.
-* Aligned full tiles: a shape must fit an available macrotile/DepthU and vector
-  alignment. Shape tails, decode GEMVs, BF16, quantized operands, batching,
-  arbitrary alpha/beta and epilogues are outside v0 coverage.
+* `C = op(A) * op(B)` with FP16 or BF16 inputs and FP32 accumulation/output.
+* NN, NT, TN and TT use [column-major element strides](../../core/README.md#matrix-formats).
+  The default is FP16 TN. Set `Gemm::input_type` to `InputType::BF16` for BF16.
+* Full aligned tiles only. Shape tails, decode GEMVs, quantized operands,
+  batching, arbitrary alpha/beta and epilogues are outside this operation.
 * Stream-K is the scheduler for all plans. Whole-tile scheduling can yield zero
   partials/workspace. A workspace budget of zero selects from those legal plans.
 * Tensor indexing is bounded to 32-bit shader limits; descriptors are additionally

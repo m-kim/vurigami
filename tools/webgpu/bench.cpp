@@ -1,5 +1,5 @@
 #include "app.hpp"
-#include "json.hpp"
+#include "gemm_problem.hpp"
 #include "timing.hpp"
 #include <array>
 #include <cmath>
@@ -23,16 +23,16 @@ struct Initializer {
     demo::App& app;WGPUComputePipeline pipeline=nullptr;WGPUBindGroupLayout layout=nullptr;
     explicit Initializer(demo::App& a):app(a){
         const std::string source=R"WGSL(
-struct Params {role:u32, words:u32, offset:u32, m:u32, n:u32, k:u32, tn:u32, grid:u32}
+struct Params {role:u32, words:u32, offset:u32, m:u32, n:u32, k:u32, flags:u32, grid:u32}
 @group(0) @binding(0) var<storage,read_write> dst:array<u32>;
 @group(0) @binding(1) var<uniform> p:Params;
 fn element(i:u32)->f32 {
     if(p.role==0u){
-        var row=i%p.m;var q=i/p.m;if(p.tn==1u){row=i/p.k;q=i%p.k;}
+        var row=i%p.m;var q=i/p.m;if((p.flags&1u)!=0u){row=i/p.k;q=i%p.k;}
         let a=i32(row%17u)-8;let b=i32(row%11u)-5;
         return f32(a*i32(q%7u+1u)+2*b*i32(q%3u+1u))/64.0;
     }
-    var col=i%p.n;var q=i/p.n;if(p.tn==1u){col=i/p.k;q=i%p.k;}
+    var col=i%p.n;var q=i/p.n;if((p.flags&1u)!=0u){col=i/p.k;q=i%p.k;}
     let a=i32(col%13u)-6;let b=i32(col%19u)-9;
     return f32(a*i32(q%5u+1u)+2*b*i32(q%2u+1u))/64.0;
 }
@@ -40,7 +40,12 @@ fn element(i:u32)->f32 {
     let i=(group.y*p.grid+group.x)*256u+lane;if(i>=arrayLength(&dst)){return;}
     if(i<p.offset||i>=p.offset+p.words){dst[i]=0xa5a5a5a5u;return;}
     if(p.role>=2u){dst[i]=0x7fc00000u;return;}
-    let at=2u*(i-p.offset);dst[i]=pack2x16float(vec2<f32>(element(at),element(at+1u)));
+    let at=2u*(i-p.offset);
+    let pair=vec2<f32>(element(at),element(at+1u));
+    if((p.flags&2u)!=0u){
+        let bits=bitcast<vec2<u32>>(pair);
+        dst[i]=(bits.x>>16u)|(bits.y&0xffff0000u);
+    }else{dst[i]=pack2x16float(pair);}
 })WGSL";
         WGPUShaderSourceWGSL wgsl=WGPU_SHADER_SOURCE_WGSL_INIT;wgsl.code=text(source);WGPUShaderModuleDescriptor md=WGPU_SHADER_MODULE_DESCRIPTOR_INIT;md.nextInChain=&wgsl.chain;
         auto module=wgpuDeviceCreateShaderModule(app.device,&md);WGPUComputePipelineDescriptor pd=WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;pd.compute.module=module;pd.compute.entryPoint={"main",4};
@@ -48,7 +53,7 @@ fn element(i:u32)->f32 {
     }
     void fill(Buffer& buffer,const vurigami::webgpu::Gemm& g,unsigned role){
         uint32_t groups=uint32_t((buffer.total/4+255)/256),gx=std::min(groups,app.limits.maxComputeWorkgroupsPerDimension);
-        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,g.orientation==vurigami::webgpu::Orientation::TN?1u:0u,gx};
+        uint32_t params[]={role,uint32_t(buffer.bytes/4),uint32_t(buffer.offset/4),g.m,g.n,g.k,test::input_flags(g,role),gx};
         WGPUBufferDescriptor d=WGPU_BUFFER_DESCRIPTOR_INIT;d.size=sizeof(params);d.usage=WGPUBufferUsage_Uniform;d.mappedAtCreation=true;auto uniform=wgpuDeviceCreateBuffer(app.device,&d);
         auto mapped=wgpuBufferGetMappedRange(uniform,0,sizeof(params));demo::expect(mapped,"initializer uniform");std::memcpy(mapped,params,sizeof(params));wgpuBufferUnmap(uniform);
         std::array<WGPUBindGroupEntry,2> entries{};for(auto& e:entries)e=WGPU_BIND_GROUP_ENTRY_INIT;entries[0].binding=0;entries[0].buffer=buffer.value;entries[0].size=buffer.total;entries[1].binding=1;entries[1].buffer=uniform;entries[1].size=sizeof(params);
@@ -120,7 +125,7 @@ Json check(const vurigami::webgpu::PlanInfo& info,const char* phase,demo::App& a
     return Json::Object{{"checked_elements",checked},{"guards_ok",true},{"max_absolute_error",maximum_abs},{"max_scaled_error",maximum_relative}};
 }
 Json trial(demo::App& app,Initializer& init,vurigami::webgpu::Context& context,Timer& timer,const Json& r,bool direct){
-    auto& p=r.at("problem");bool tn=p.text("orientation","TN")=="TN";vurigami::webgpu::Gemm g{p.at("m").u32(),p.at("n").u32(),p.at("k").u32(),0,0,0,tn?vurigami::webgpu::Orientation::TN:vurigami::webgpu::Orientation::NT};g.lda=tn?g.k:g.m;g.ldb=tn?g.k:g.n;g.ldc=g.m;
+    auto g=test::gemm_problem<vurigami::webgpu::Gemm>(r.at("problem"));
     auto begin=Clock::now();auto plan=context.prepare(g,{r.integer("workspace_limit",33554432),false,direct});double prepare_us=us(Clock::now()-begin);auto info=plan.info();
     uint64_t required=info.a_bytes+info.b_bytes+info.c_bytes+std::max<uint64_t>(4,info.workspace_bytes)+2048;
     if(required>r.integer("memory_limit",uint64_t(3.5*1024*1024*1024)))return Json::Object{{"status","excluded"},{"reason","single-bank memory budget"},{"required_bytes",required}};

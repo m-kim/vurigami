@@ -1,0 +1,129 @@
+// One public-API test compiled against each backend. The unequal dimensions,
+// nontrivial strides and repeated shapes exercise independent transposes and
+// cache keys. All operands and sums are exactly representable.
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <vector>
+#ifdef TEST_WEBGPU
+#include "app.hpp"
+namespace api = vurigami::webgpu;
+using demo::App;
+using demo::Buffer;
+using demo::expect;
+static uint8_t* data(Buffer& b) { return b.host.data()+b.offset; }
+#else
+#include "vulkan_app.hpp"
+namespace api = vurigami;
+static uint8_t* data(Buffer& b) { return b.data+b.offset; }
+#endif
+
+static uint16_t encode(float x, bool bf) {
+    uint32_t bits;
+    std::memcpy(&bits,&x,sizeof bits);
+    if (bf) return uint16_t(bits>>16);
+    // The generator uses only signed normal powers of two.
+    return uint16_t(((bits>>16)&0x8000) | ((((bits>>23)&255)-112)<<10));
+}
+static float value(unsigned row, unsigned q, bool left, bool bf) {
+    const unsigned seed = left ? (13*row+q*5+q/7)%11 : (7*row+q*3+q/5)%13;
+    const int shift = bf ? (left ? 40 : -40) : 0;
+    const float mantissa = bf ? 1.0f+0.25f*float((seed/3)%4) : 1.0f;
+    return std::ldexp(seed%2 ? -mantissa : mantissa, shift+int(seed%4)-2);
+}
+
+static void run(App& app, api::Context& ctx, api::Orientation layout, api::InputType type,
+                bool split, bool direct) {
+    using O = api::Orientation;
+    const bool ta=layout==O::TN || layout==O::TT, tb=layout==O::NT || layout==O::TT;
+    const bool bf=type==api::InputType::BF16;
+    const unsigned m=192,n=32,k=576;
+    const unsigned lda=(ta?k:m)+8, ldb=(tb?n:k)+16, ldc=m+7;
+    api::Gemm g{m,n,k,lda,ldb,ldc,layout,type};
+    api::PrepareOptions options;
+    if(!split) options.workspace_limit=0;
+#ifdef TEST_WEBGPU
+    options.portable_direct=direct;
+#else
+    (void)direct;
+#endif
+    auto plan=ctx.prepare(g,options);
+    const auto& info=plan.info();
+    expect(info.a_bytes==2*lda*(ta?m:k) && info.b_bytes==2*ldb*(tb?k:n),"wrong input extent");
+    expect(info.c_bytes==4*ldc*n,"wrong output extent");
+    expect(bool(info.split_tiles)==split,"unexpected split");
+    Buffer a(app,info.a_bytes),b(app,info.b_bytes),c(app,info.c_bytes),scratch(app,info.workspace_bytes);
+    for(unsigned q=0;q<k;q++) {
+        for(unsigned r=0;r<m;r++) {
+            auto bits=encode(value(r,q,true,bf),bf);
+            std::memcpy(data(a)+2*(ta?r*lda+q:q*lda+r),&bits,2);
+        }
+        for(unsigned j=0;j<n;j++) {
+            auto bits=encode(value(j,q,false,bf),bf);
+            std::memcpy(data(b)+2*(tb?q*ldb+j:j*ldb+q),&bits,2);
+        }
+    }
+#ifndef TEST_WEBGPU
+    const std::vector<uint8_t> original_a(data(a),data(a)+a.bytes), original_b(data(b),data(b)+b.bytes);
+#endif
+    auto op=plan.bind({a.view(),b.view(),c.view(),scratch.view()});
+#ifdef TEST_WEBGPU
+    a.upload(); b.upload(); c.upload(); scratch.upload();
+    auto encoder=wgpuDeviceCreateCommandEncoder(app.device,nullptr);
+    op.record(encoder); app.submit(encoder);
+    auto result=c.read(),ar=a.read(),br=b.read();
+    expect(a.guards(ar)&&b.guards(br)&&c.guards(result)&&scratch.guards(scratch.read()),"guard");
+    expect(ar==a.host && br==b.host,"input overwritten");
+    auto* out=result.data()+c.offset;
+    app.check_errors();
+#else
+    app.run([&](auto cmd){op.record(cmd);});
+    a.guards(); b.guards(); c.guards(); scratch.guards();
+    expect(std::equal(original_a.begin(),original_a.end(),data(a)) &&
+           std::equal(original_b.begin(),original_b.end(),data(b)),"input overwritten");
+    auto* out=data(c);
+#endif
+    for(unsigned j=0;j<n;j++)for(unsigned r=0;r<ldc;r++) {
+        auto* at=out+4*(j*ldc+r);
+        if(r>=m) {
+            uint32_t pad; std::memcpy(&pad,at,4); expect(pad==0xa5a5a5a5,"padding");
+            continue;
+        }
+        float actual; std::memcpy(&actual,at,4);
+        float reference=0;
+        for(unsigned q=0;q<k;q++)reference+=value(r,q,true,bf)*value(j,q,false,bf);
+        expect(actual==reference,"matrix element mismatch");
+    }
+    std::cout<<"PASS "<<info.kernel<<" split="<<info.split_tiles<<std::endl;
+}
+
+int main() try {
+    App app;
+#ifdef TEST_WEBGPU
+    api::Context ctx({app.adapter,app.device,true,false,true});
+    std::cout<<"WebGPU "<<std::hex<<ctx.capabilities().device_id<<std::dec<<std::endl;
+#else
+    auto attach=app.attach(); attach.enabled={};
+    api::Context ctx(attach);
+    std::cout<<"Vulkan "<<std::hex<<app.properties.deviceID<<std::dec<<std::endl;
+#endif
+    using O=api::Orientation;
+    for(auto o:{O::TN,O::NT,O::NN,O::TT}) {
+        for(auto t:{api::InputType::FP16,api::InputType::BF16}) {
+            run(app,ctx,o,t,true,false);
+            run(app,ctx,o,t,false,false);
+#ifdef TEST_WEBGPU
+            run(app,ctx,o,t,false,true);
+#endif
+        }
+    }
+    // Exercise automatic selection on devices offering matrix paths too.
+#ifdef TEST_WEBGPU
+    auto automatic=app.create_context();
+#else
+    auto automatic=std::make_unique<api::Context>(app.attach());
+#endif
+    for(auto o:{O::TN,O::NT,O::NN,O::TT})run(app,*automatic,o,api::InputType::BF16,false,false);
+    for(auto o:{O::NN,O::TT})run(app,*automatic,o,api::InputType::FP16,false,false);
+    return 0;
+} catch(const std::exception& e) {std::cerr<<e.what()<<std::endl;return 1;}

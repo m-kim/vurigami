@@ -38,7 +38,7 @@ lifetime of their plans, invocations and queued work.
 The portable selector considers 16, 32 and 64 along each output axis, with
 K steps of 16. M, N and K must be multiples of 16 and both input strides
 multiples of eight elements. Each invocation computes a 4×4 block. The shader
-unpacks pairs of FP16 values into FP32 workgroup memory and reuses the core
+unpacks pairs of FP16 or BF16 values into FP32 workgroup memory and reuses the core
 Stream-K partition, workspace and reduction logic. The relative cost estimates
 input traffic, workgroup utilization and reduction traffic. The 32-group
 parallelism estimate is a heuristic, independent of subgroup size. Portable
@@ -68,14 +68,13 @@ tensors and device until execution completes; do not destroy borrowed buffers.
 
 ## Numerical/layout contract
 
-* C = op(A) * op(B), alpha=1, beta=0; FP16 A/B and FP32 accumulation/output.
-* BLAS column-major public M/N/K and element strides.
-* TN: A[q + row*lda], B[q + col*ldb]. NT: A[row + q*lda], B[col + q*ldb].
-* C[row + col*ldc]. Leading-dimension padding is supported.
-* Extents require complete physical stride rectangles, including final padding:
-  TN A=2*M*lda, B=2*N*ldb; NT A=2*K*lda, B=2*K*ldb; C=4*N*ldc bytes.
+* `C = op(A) * op(B)` with FP16 or BF16 inputs and FP32 accumulation/output.
+* NN, NT, TN and TT use [column-major element strides](../../core/README.md#matrix-formats).
+  The default is FP16 TN. Set `Gemm::input_type` to `InputType::BF16` for BF16.
+* Every BF16, NN and TT request uses portable WGSL even if the adapter
+  exposes subgroup matrices. Whole, split and direct variants share the format.
 * Full aligned tiles only, bounded by 32-bit shader indexing and enabled storage
-  binding/dispatch limits. Tail tiles, GEMV/decode, BF16, quantization, batching,
+  binding and dispatch limits. Tail tiles, GEMV, quantization, batching,
   arbitrary alpha/beta and fused epilogues remain outside this prototype.
 
 Statuses separate invalid arguments, unsupported devices/operations and immediate

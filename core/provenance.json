@@ -1,11 +1,11 @@
 {
   "origin_commit": "510b56a6251ac7f1bfa1e2937069743ecb96d5eb",
-  "description": "Shared selector extraction with updated include paths and namespaces. Original checksums identify the source snapshot.",
+  "description": "Shared selector extraction with updated names and portable FP16 and BF16 layouts. Original checksums identify the source snapshot.",
   "files": {
     "include/vurigami/core/layouts.hpp": {
       "origin": "library/src/internal/layouts.hpp",
       "original_sha256": "391a17b2b3c822a7f806a79d359d8f9a7a02679ffaf14668dabbb30e6943f1b6",
-      "sha256": "c66daedcb739ce5413df9f9429ac035c6e373d6ce08a512708a3c8995efa2b16"
+      "sha256": "6c719cbd730d6928e90ea9b0fb60cc295314da13b1d0b2e7c9dfe5527859cb01"
     },
     "include/vurigami/core/tn/vurigami_sk.hpp": {
       "original_sha256": "5d5b89a2cbc4771d72accbad90635b11edfd29f1697ff8fc04630196f83c2237",
@@ -34,6 +34,18 @@
       "origin": "library/src/internal/nt/profile.inc",
       "original_sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676",
       "sha256": "ada4271cca18bd5e20ef806e8de48e30a06d1dc282a3ce4c23a720d5e5a48676"
+    },
+    "include/vurigami/core/gemm.hpp": {
+      "origin": "Vurigami",
+      "sha256": "92923b8f44a0e8d631f739352b25b97aaac892d26bd72f7479956a9a8f7ed23e"
+    },
+    "include/vurigami/core/plan.hpp": {
+      "origin": "Vurigami",
+      "sha256": "9555fa6bf08218695c220d402d1e5dab8c853a5221fcc18de5c6ae691227d26a"
+    },
+    "include/vurigami/core/portable.hpp": {
+      "origin": "Vurigami",
+      "sha256": "48b583415c8df38076e497477a86d9b66f6bf41f5c7f9df74ce6e66b240bd5e2"
     }
   },
   "source_path_manifest": "5d4c8c753e207a9f9112ee5935256442221b97ca:core/provenance.json"

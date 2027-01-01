@@ -1,5 +1,5 @@
 #pragma once
-#include <vurigami/core/layouts.hpp>
+#include "plan.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -14,6 +14,8 @@ inline void portable_geometry(vurigami_layouts::Kernel& k,bool direct=false) {
 // scheduling step matches the staging loop, independent of subgroup width.
 inline std::vector<vurigami_layouts::Plan> portable_plans(const vurigami_layouts::Problem& p) {
     std::vector<vurigami_layouts::Plan> plans;
+    if (!p.valid_format() || !p.m || !p.n || !p.k || !p.valid_strides() ||
+        !p.fits_index() || p.lda%8 || p.ldb%8) return plans;
     for (unsigned m : {16u,32u,64u}) for (unsigned n : {16u,32u,64u}) {
         if (p.m%m || p.n%n || p.k%16) continue;
         const uint64_t tiles = uint64_t(p.m/m)*(p.n/n);
@@ -23,9 +25,12 @@ inline std::vector<vurigami_layouts::Plan> portable_plans(const vurigami_layouts
         for (unsigned target : {0u,32u,64u}) {
             if (target && (target<=tiles || target>work)) continue;
             const unsigned groups=target?target:unsigned(tiles);
-            if (p.orientation==vurigami_layouts::Orientation::TN) {
+            if (p.orientation!=Orientation::NT) {
+                // Only the partition depends on this planner. Physical strides
+                // were checked above and are passed unchanged to the shader.
+                // Use compact K-major geometry for the TN scheduling model.
                 vurigami_sk::Plan plan;
-                if (vurigami_sk::make_plan({p.n,p.m,p.k,p.ldb,p.lda,p.ldc}, {},
+                if (vurigami_sk::make_plan({p.n,p.m,p.k,p.k,p.k,p.ldc}, {},
                                           {"portable",n,m,16,1,1},groups,plan))
                     plans.push_back(vurigami_layouts::view_plan(plan,p.orientation));
             } else {
@@ -34,6 +39,12 @@ inline std::vector<vurigami_layouts::Plan> portable_plans(const vurigami_layouts
                                           {"portable",n,m,16,1,1},groups,plan))
                     plans.push_back(vurigami_layouts::view_plan(plan,p.orientation));
             }
+        }
+    }
+    if (p.input_type==InputType::BF16) {
+        for (auto& plan : plans) {
+            plan.kernel.id = "bf16_" + plan.kernel.id;
+            plan.id = "bf16_" + plan.id;
         }
     }
     return plans;

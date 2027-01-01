@@ -7,8 +7,8 @@ if(EMSCRIPTEN)
 endif()
 target_sources(vurigami_core PUBLIC
     FILE_SET public_headers TYPE HEADERS BASE_DIRS include FILES
-        include/vurigami/core/layouts.hpp
-        include/vurigami/core/portable.hpp
+        include/vurigami/core/gemm.hpp include/vurigami/core/layouts.hpp
+        include/vurigami/core/plan.hpp include/vurigami/core/portable.hpp
         include/vurigami/core/tn/vurigami_sk.hpp
         include/vurigami/core/nt/vurigami_nt.hpp
 )

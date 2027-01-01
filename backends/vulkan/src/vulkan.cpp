@@ -1,5 +1,5 @@
 #include <vurigami/vulkan.hpp>
-#include <vurigami/core/portable.hpp>
+#include <vurigami/core/layouts.hpp>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -36,9 +36,7 @@ void use_portable(Capabilities& caps){
 const uint32_t reduction_code[]={
 #include "reduce_spv.inc"
 };
-VkDeviceSize extent(uint32_t outer,uint32_t stride,uint32_t element_bytes) {
-    return uint64_t(outer)*stride*element_bytes;
-}
+
 }
 
 static Capabilities probe_matrix(VkInstance instance,VkPhysicalDevice physical) {
@@ -130,12 +128,12 @@ struct Context {
         if(layout)vkDestroyPipelineLayout(attach.device,layout,nullptr);
         if(descriptors)vkDestroyDescriptorSetLayout(attach.device,descriptors,nullptr);
     }
-    VkPipeline pipeline(const uint32_t* code,size_t bytes,const vurigami_layouts::Plan* plan,bool transpose=false){
+    VkPipeline pipeline(const uint32_t* code,size_t bytes,const vurigami_layouts::Plan* plan,uint32_t input_format=0){
         const bool portable=code==portable_code;
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};mi.codeSize=bytes;mi.pCode=code;
         VkShaderModule module;check(vkCreateShaderModule(attach.device,&mi,nullptr,&module),"create shader module");
         std::array<uint32_t,9> values{};std::array<VkSpecializationMapEntry,9> entries{};
-        if(plan){const auto& c=plan->kernel;values={c.tn,c.tm,c.depth_u,c.wn,c.wm,8,c.threads,transpose?1u:0u,portable?4u:caps.matrix_size};}
+        if(plan){const auto& c=plan->kernel;values={c.tn,c.tm,c.depth_u,c.wn,c.wm,8,c.threads,input_format,portable?4u:caps.matrix_size};}
         for(uint32_t i=0;i<9;++i)entries[i]={i,i*4,4};
         VkSpecializationInfo specialization{uint32_t(entries.size()),entries.data(),sizeof(values),values.data()};
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
@@ -191,20 +189,18 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
 
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     require(impl_!=nullptr,"empty context");
-    require(g.orientation==Orientation::TN||g.orientation==Orientation::NT,"unknown orientation");
+    const vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,g.orientation,g.input_type};
+    require(problem.valid_format(),"unknown orientation or input type");
     require(g.m&&g.n&&g.k,"zero GEMM dimension");
-    const bool tn=g.orientation==Orientation::TN;
-    require(g.lda>=(tn?g.k:g.m)&&g.ldb>=(tn?g.k:g.n)&&g.ldc>=g.m,"invalid leading dimensions");
-    // Reject overflow before invoking the historical 32-bit indexing model.
-    if(uint64_t(tn?g.m:g.k)*g.lda>UINT32_MAX||uint64_t(tn?g.n:g.k)*g.ldb>UINT32_MAX||uint64_t(g.n)*g.ldc>UINT32_MAX)
+    require(problem.valid_strides(),"invalid leading dimensions");
+    if(!problem.fits_index())
         throw Error(Status::unsupported_operation,"operation exceeds 32-bit shader indexing");
-    const auto a=extent(tn?g.m:g.k,g.lda,2),b=extent(tn?g.n:g.k,g.ldb,2),c=extent(g.n,g.ldc,4);
-    auto o=tn?vurigami_layouts::Orientation::TN:vurigami_layouts::Orientation::NT;
-    vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,o};
+    const auto a=2*problem.a_elements(),b=2*problem.b_elements(),c=4*problem.c_elements();
+    const bool tn=g.orientation==Orientation::TN;
     const auto& limits=impl_->properties.limits;
     const vurigami_layouts::Plan* best=nullptr;
     std::vector<vurigami_layouts::Plan> candidates;
-    bool portable=impl_->caps.matrix_size==4;
+    bool portable=impl_->caps.matrix_size==4 || !vurigami_layouts::cooperative(g.orientation,g.input_type);
     for(;;){
         candidates=portable?vurigami_layouts::portable_plans(problem):vurigami_layouts::enumerate(problem);
         double best_score=std::numeric_limits<double>::infinity();
@@ -230,7 +226,7 @@ Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     std::lock_guard<std::mutex> guard(impl_->mutex);
     auto found=impl_->pipelines.find(best->kernel.id);
     if(found==impl_->pipelines.end()){
-        auto pipeline=portable?impl_->pipeline(portable_code,sizeof(portable_code),best,!tn):
+        auto pipeline=portable?impl_->pipeline(portable_code,sizeof(portable_code),best,problem.portable_format()):
                       tn?impl_->pipeline(tn_code,sizeof(tn_code),best):impl_->pipeline(nt_code,sizeof(nt_code),best);
         try{found=impl_->pipelines.emplace(best->kernel.id,pipeline).first;}
         catch(...){vkDestroyPipeline(impl_->attach.device,pipeline,nullptr);throw;}

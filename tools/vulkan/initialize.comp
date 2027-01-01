@@ -1,14 +1,14 @@
 #version 450
 layout(local_size_x=256) in;
 layout(set=0,binding=0,std430) buffer Destination {uint dst[];};
-layout(push_constant) uniform Params {uint role,words,offset,m,n,k,tn,grid;} p;
+layout(push_constant) uniform Params {uint role,words,offset,m,n,k,flags,grid;} p;
 float element(uint i){
     if(p.role==0u){
-        uint row=i%p.m,q=i/p.m;if(p.tn==1u){row=i/p.k;q=i%p.k;}
+        uint row=i%p.m,q=i/p.m;if((p.flags&1u)!=0u){row=i/p.k;q=i%p.k;}
         int a=int(row%17u)-8,b=int(row%11u)-5;
         return float(a*int(q%7u+1u)+2*b*int(q%3u+1u))/64.0;
     }
-    uint col=i%p.n,q=i/p.n;if(p.tn==1u){col=i/p.k;q=i%p.k;}
+    uint col=i%p.n,q=i/p.n;if((p.flags&1u)!=0u){col=i/p.k;q=i%p.k;}
     int a=int(col%13u)-6,b=int(col%19u)-9;
     return float(a*int(q%5u+1u)+2*b*int(q%2u+1u))/64.0;
 }
@@ -17,5 +17,10 @@ void main(){
     if(i>=dst.length())return;
     if(i<p.offset||i>=p.offset+p.words){dst[i]=0xa5a5a5a5u;return;}
     if(p.role>=2u){dst[i]=0x7fc00000u;return;}
-    uint at=2u*(i-p.offset);dst[i]=packHalf2x16(vec2(element(at),element(at+1u)));
+    uint at=2u*(i-p.offset);
+    vec2 pair=vec2(element(at),element(at+1u));
+    if((p.flags&2u)!=0u){
+        uvec2 bits=floatBitsToUint(pair);
+        dst[i]=(bits.x>>16u)|(bits.y&0xffff0000u);
+    }else{dst[i]=packHalf2x16(pair);}
 }

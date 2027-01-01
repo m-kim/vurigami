@@ -63,7 +63,7 @@ struct App {
             if(wgpuAdapterGetInfo(candidate.Get(),&info)!=WGPUStatus_Success)continue;
             bool target=info.vendorID==0x10de&&info.deviceID==0x1f15;
             wgpuAdapterInfoFreeMembers(info);
-            if(!target)continue;
+            if(!target && !std::getenv("VURIGAMI_ALLOW_ANY_ADAPTER"))continue;
 #endif
             adapter=candidate.Get();wgpuAdapterAddRef(adapter);break;
         }
