@@ -19,6 +19,14 @@ function controls(){
   $('refresh').disabled=running;
 }
 function save(){if(run){run.hardware=fields();try{localStorage.setItem('vurigami:last-run',JSON.stringify(run));}catch{}}}
+function submatrixLabel(type){
+  return (type==='4x4x16'?'Portable WGSL':'Subgroup matrix')+' · '+type.replaceAll('x','×');
+}
+function completedResult(summary){
+  const host=summary.timing==='host';
+  const details=host?'Unranked. Host timing includes submission and completion overhead.':'Self-reported WebGPU performance on this build.';
+  return `Complete · ${submatrixLabel(summary.submatrixType)} · ${host?'Host':'GPU'} timing · Geometric mean ${summary.score.toFixed(3)} TFLOP/s · ${summary.profile} profile. ${details}`;
+}
 function render(){
   const rows=[];let measured=0;
   for(const item of casesFor(manifest.suite)){
@@ -37,8 +45,7 @@ function render(){
   if(run){
     let summary;try{summary=summarizeRun(run,manifest);}catch{}
     $('run-state').textContent=running?'Running':run.status;
-    $('result-note').textContent=summary?.eligible?`Complete · ${summary.profile} profile · geometric mean ${summary.score.toFixed(3)} TFLOP/s. Self-reported WebGPU performance on this build.`:
-      run.status==='complete' && (run.timing==='host'||run.runtimeCapabilities?.result?.timestamp_query===false)?'Complete · Host timing includes submission and completion overhead. Unranked.':
+    $('result-note').textContent=summary?.complete?completedResult(summary):
       run.visibilityInterrupted?'The tab became hidden during this run. Results are downloadable, but cannot be ranked.':
       run.status==='unsupported'?'This device cannot run the current kernel family. Download its capability report.':
       run.status==='stopped'?'Stopped between cases. Partial results are downloadable and are not ranked.':
@@ -153,7 +160,7 @@ async function leaderboard(){
     const rows=data.runs.map(r=>{
       const row=document.createElement('tr');
       cell(row,r.gpu);cell(row,[r.browser,r.os].filter(Boolean).join(' / '));
-      cell(row,(r.submatrix_type==='4x4x16'?'Portable WGSL · ':'Subgroup · ')+r.submatrix_type.replaceAll('x','×'));
+      cell(row,submatrixLabel(r.submatrix_type));
       cell(row,r.timing==='host'?'Host · unranked':'GPU · ranked');
       cell(row,Number(r.score).toFixed(3),'number');cell(row,r.profile);
       cell(row,r.build_id.slice(0,12),'number').title=r.build_id;
