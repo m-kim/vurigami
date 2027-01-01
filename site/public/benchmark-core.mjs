@@ -42,8 +42,9 @@ export function summarizeCase(entry) {
 export function summarizeRun(run, manifest) {
   if (run.schemaVersion !== RESULT_VERSION || !['complete','stopped','failed','unsupported'].includes(run.status)) fail('Unknown result contract');
   const portable=!!manifest.suite.portableKernelFamily && run.benchmark?.kernelFamily===manifest.suite.portableKernelFamily;
+  const matrix8=!!manifest.suite.matrix8KernelFamily && run.benchmark?.kernelFamily===manifest.suite.matrix8KernelFamily;
   if (!run.benchmark || run.benchmark.suiteId!==manifest.suite.id || run.benchmark.buildId!==manifest.buildId ||
-      run.benchmark.suiteSha256!==manifest.suiteSha256 || (!portable && run.benchmark.kernelFamily!==manifest.suite.kernelFamily) ||
+      run.benchmark.suiteSha256!==manifest.suiteSha256 || (!portable && !matrix8 && run.benchmark.kernelFamily!==manifest.suite.kernelFamily) ||
       run.benchmark.precision!==manifest.suite.precision) fail('Workload or build does not match this deployment');
   if (!Array.isArray(run.cases) || run.cases.length>casesFor(manifest.suite).length) fail('Invalid case count');
   const expected=new Map(casesFor(manifest.suite).map(c=>[c.id,c])), seen=new Set(), summaries=[];
@@ -58,6 +59,7 @@ export function summarizeRun(run, manifest) {
     if (!s) continue;
     const r=entry.response.result, protocol=manifest.suite.protocol;
     if (portable !== (r.family==='portable-wgsl') || portable !== r.kernel?.startsWith('portable_')) fail('Kernel family mismatch');
+    if (matrix8 !== (r.family==='matrix8-wgsl') || matrix8 !== r.kernel?.startsWith('matrix8_')) fail('Kernel family mismatch');
     if ((r.timing??'gpu')!==(host?'host':'gpu')) fail('Inconsistent timing source');
     if (r.samples_us.length<protocol.samples || r.samples_us.length>64 || !r.samples_us.every(positive) ||
         !integer(r.repetitions) || r.repetitions<1 || r.repetitions>protocol.max_repetitions ||
@@ -87,7 +89,7 @@ export function summarizeRun(run, manifest) {
   }
   const complete=run.status==='complete' && run.visibilityInterrupted===false && seen.size===expected.size && summaries.length===expected.size;
   return {complete,eligible:complete&&!host,timing:host?'host':'gpu',
-    submatrixType:portable?'4x4x16':'16x16x16',measured:summaries.length, total:expected.size, cases:summaries,
+    submatrixType:portable?'4x4x16':matrix8?'8x8x8':'16x16x16',measured:summaries.length, total:expected.size, cases:summaries,
     score:complete ? Math.exp(summaries.reduce((s,c)=>s+Math.log(c.tflops),0)/summaries.length) : null,
     profile:summaries.some(c=>c.extrapolated)?'extrapolated':'validated'};
 }

@@ -79,6 +79,17 @@ test('packaged Worker stores a complete suite, lists it and returns its exact JS
   assert.equal(hosts[0].submatrix_type,'4x4x16');
   assert.deepEqual(await (await api('runs/'+local.id)).json(),local);
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM run_records').first('n'),2);
+  const eight=sample();
+  eight.benchmark.kernelFamily=manifest.suite.matrix8KernelFamily;
+  for(const {response:{result:r}} of eight.cases){
+    r.family='matrix8-wgsl';r.kernel=r.kernel.replace('portable_','matrix8_');
+  }
+  const accepted=await submit(eight);
+  assert.equal(accepted.status,201);
+  assert.equal((await accepted.json()).submatrixType,'8x8x8');
+  const view=await (await api('leaderboard?family='+eight.benchmark.kernelFamily+'&timing=all')).json();
+  assert.deepEqual(view.runs.map(r=>[r.id,r.submatrix_type]),[[eight.id,'8x8x8']]);
+  assert.equal((await (await api('leaderboard?family=all&timing=all')).json()).runs.length,3);
   // Cross a possible minute boundary without relying on a particular start time.
   let status;
   for(let i=0;i<13 && status!==429;i++)status=(await submit(local)).status;

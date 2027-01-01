@@ -41,9 +41,10 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
       if(path==='/api/config'&&request.method==='GET')return json({submissionsEnabled:enabled(env),leaderboardEnabled:!!env.DB,turnstileSiteKey:enabled(env)?env.TURNSTILE_SITE_KEY:null,buildId:deployment.buildId});
       if(path==='/api/leaderboard'&&request.method==='GET'){
         if(!env.DB)return json({runs:[]});
-        const {id:suiteId,precision,kernelFamily,portableKernelFamily}=deployment.suite;
+        const {id:suiteId,precision,kernelFamily,portableKernelFamily,matrix8KernelFamily}=deployment.suite;
         const requested=url.searchParams.get('family');
-        const family=requested==='all'?'all':requested && requested===portableKernelFamily?requested:kernelFamily;
+        const families=[kernelFamily,portableKernelFamily??kernelFamily,matrix8KernelFamily??kernelFamily];
+        const family=requested==='all'||families.includes(requested)?requested:kernelFamily;
         const source=url.searchParams.get('timing');
         const timing=['host','all'].includes(source)?source:'gpu';
         // Rank within each family across builds of the same suite version.
@@ -55,7 +56,7 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
                    CASE WHEN timing='gpu' THEN score END DESC,
                    CASE WHEN timing='gpu' THEN received_at END ASC, received_at DESC, id) AS position
           FROM runs WHERE suite_id = ? AND precision = ?
-            AND kernel_family IN (?, ?) AND (? = 'all' OR kernel_family = ?)
+            AND kernel_family IN (?, ?, ?) AND (? = 'all' OR kernel_family = ?)
             AND (? = 'all' OR timing = ?)
         )
         SELECT id, build_id, kernel_family, gpu, browser, os, device_type, power_source,
@@ -63,7 +64,7 @@ export function createHandler(deployment=manifest,verifyFetch=fetch){
         FROM grouped WHERE position <= 100
         ORDER BY timing, CASE WHEN timing='gpu' THEN kernel_family END,
                  CASE WHEN timing='gpu' THEN position END, received_at DESC, id`)
-          .bind(suiteId,precision,kernelFamily,portableKernelFamily??kernelFamily,family,family,timing,timing).all();
+          .bind(suiteId,precision,...families,family,family,timing,timing).all();
         return json({suiteId,kernelFamily:family,timing,ranked:timing==='gpu',selfReported:true,runs});
       }
       if(/^\/api\/runs\/[0-9a-f-]{36}$/i.test(path)&&request.method==='GET'){

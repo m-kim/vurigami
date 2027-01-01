@@ -8,8 +8,11 @@ namespace origami::webgpu::detail {
 // entry. WGSL has no portable loop-unroll directive; named accumulators avoid
 // dynamically indexing an array of cooperative-matrix values.
 inline std::string specialize_gemm(std::string source,uint32_t tm,uint32_t tn,
-                                       uint32_t depth,uint32_t wm,uint32_t wn,bool transpose){
-    const uint32_t rm=tm/(wm*16),rn=tn/(wn*16);
+                                       uint32_t depth,uint32_t wm,uint32_t wn,bool transpose,uint32_t fragment){
+    if((fragment!=8 && fragment!=16) || tm%(wm*fragment) || tn%(wn*fragment) || depth%fragment)
+        throw std::logic_error("Invalid subgroup matrix geometry");
+    const uint32_t rm=tm/(wm*fragment),rn=tn/(wn*fragment);
+    const std::string dims=fragment==8?"8,8":"16,16";
     auto number=[](uint32_t n){return std::to_string(n)+"u";};
     auto acc=[](uint32_t i,uint32_t j){return "acc_"+std::to_string(i)+"_"+std::to_string(j);};
     auto replace=[&](const std::string& token,const std::string& value){
@@ -36,23 +39,23 @@ inline std::string specialize_gemm(std::string source,uint32_t tm,uint32_t tn,
         }
     }
     for(uint32_t i=0;i<rm;i++)for(uint32_t j=0;j<rn;j++){
-        init+="var "+acc(i,j)+"=subgroup_matrix_result<f32,16,16>(0.0);\n";
-        const auto row="(wr*"+number(rm*16)+"+"+number(i*16)+")";
-        const auto col="(wc*"+number(rn*16)+"+"+number(j*16)+")";
+        init+="var "+acc(i,j)+"=subgroup_matrix_result<f32,"+dims+">(0.0);\n";
+        const auto row="(wr*"+number(rm*fragment)+"+"+number(i*fragment)+")";
+        const auto col="(wc*"+number(rn*fragment)+"+"+number(j*fragment)+")";
         output+="subgroupMatrixStore<row_major>(&c,(bm+"+row+")*p.ldc+bn+"+col+","+acc(i,j)+",p.ldc);\n";
         scratch+="subgroupMatrixStore<row_major>(&scratch,(tile*p.slots+slot)*TM*TN+"+row+"*TN+"+col+","+acc(i,j)+",TN);\n";
     }
-    for(uint32_t kk=0;kk<depth;kk+=16){
+    for(uint32_t kk=0;kk<depth;kk+=fragment){
         compute+="{\n";
         for(uint32_t i=0;i<rm;i++){
-            const auto row="(wr*"+number(rm*16)+"+"+number(i*16)+")";
+            const auto row="(wr*"+number(rm*fragment)+"+"+number(i*fragment)+")";
             const auto offset=transpose?number(kk)+"*(TM+8u)+"+row:row+"*(TK+8u)+"+number(kk);
-            compute+="let aa_"+std::to_string(i)+"=subgroupMatrixLoad<subgroup_matrix_left<f16,16,16>,"+(transpose?"col_major":"row_major")+">(&sa,("+offset+")/8u,"+(transpose?"(TM+8u)/8u":"(TK+8u)/8u")+");\n";
+            compute+="let aa_"+std::to_string(i)+"=subgroupMatrixLoad<subgroup_matrix_left<f16,"+dims+">,"+(transpose?"col_major":"row_major")+">(&sa,("+offset+")/8u,"+(transpose?"(TM+8u)/8u":"(TK+8u)/8u")+");\n";
         }
         for(uint32_t j=0;j<rn;j++){
-            const auto col="(wc*"+number(rn*16)+"+"+number(j*16)+")";
+            const auto col="(wc*"+number(rn*fragment)+"+"+number(j*fragment)+")";
             const auto offset=transpose?number(kk)+"*(TN+8u)+"+col:col+"*(TK+8u)+"+number(kk);
-            compute+="let bb_"+std::to_string(j)+"=subgroupMatrixLoad<subgroup_matrix_right<f16,16,16>,"+(transpose?"row_major":"col_major")+">(&sb,("+offset+")/8u,"+(transpose?"(TN+8u)/8u":"(TK+8u)/8u")+");\n";
+            compute+="let bb_"+std::to_string(j)+"=subgroupMatrixLoad<subgroup_matrix_right<f16,"+dims+">,"+(transpose?"row_major":"col_major")+">(&sb,("+offset+")/8u,"+(transpose?"(TN+8u)/8u":"(TK+8u)/8u")+");\n";
             for(uint32_t i=0;i<rm;i++)compute+=acc(i,j)+"=subgroupMatrixMultiplyAccumulate(aa_"+std::to_string(i)+",bb_"+std::to_string(j)+","+acc(i,j)+");\n";
         }
         compute+="}\n";

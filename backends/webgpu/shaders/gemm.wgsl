@@ -29,7 +29,7 @@ struct Shape { M:u32,N:u32,K:u32,lda:u32,ldb:u32,ldc:u32,tm:u32,tn:u32,tk:u32,mo
 @group(0) @binding(2) var<storage,read_write> c:array<f32>;
 @group(0) @binding(3) var<storage,read_write> scratch:array<f32>;
 @group(0) @binding(4) var<uniform> p:Shape;
-const RM=TM/(WM*16u); const RN=TN/(WN*16u);
+// Fragment counts are specialized for the selected matrix size in shader_source.hpp.
 const ASIZE=select(TM*(TK+8u),TK*(TM+8u),TRANSPOSE);
 const BSIZE=select(TN*(TK+8u),TK*(TN+8u),TRANSPOSE);
 var<workgroup> sa:array<vec4<u32>,ASIZE/8u>;

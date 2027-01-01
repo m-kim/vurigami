@@ -33,6 +33,7 @@ WGPUStringView text(const std::string& s){return {s.data(),s.size()};}
 Capabilities portable(Capabilities& c,const char* reason){
     c.supported=true;
     c.subgroup_matrix=false;
+    c.matrix_size=0;
     c.family="portable-wgsl";
     c.requires_subgroup_size_control=false;
     c.reason=reason;
@@ -66,36 +67,40 @@ static Capabilities query_adapter(WGPUAdapter adapter,bool probe){
     WGPUAdapterPropertiesSubgroupMatrixConfigs configs=WGPU_ADAPTER_PROPERTIES_SUBGROUP_MATRIX_CONFIGS_INIT;
     info=WGPU_ADAPTER_INFO_INIT;info.nextInChain=&configs.chain;
     gpu(wgpuAdapterGetInfo(adapter,&info)==WGPUStatus_Success,"query matrix configurations");
+    // Prefer a confirmed configuration over one requiring a pipeline probe.
+    // Within each set prefer the original 16-wide path, regardless of list order.
+    unsigned confirmed=0,unverified=0;
     bool shape=false;
     for(size_t i=0;i<configs.configCount;i++){
         const auto& s=configs.configs[i];
-        if(s.M!=16 || s.N!=16 || s.K!=16 || s.componentType!=WGPUSubgroupMatrixComponentType_F16 ||
+        if((s.M!=16 && s.M!=8) || s.N!=s.M || s.K!=s.M ||
+           s.componentType!=WGPUSubgroupMatrixComponentType_F16 ||
            s.resultComponentType!=WGPUSubgroupMatrixComponentType_F32)continue;
         shape=true;
+        int lanes=-1;
 #ifdef __EMSCRIPTEN__
-        const int lanes=origami_matrix_lanes(adapter,i,fixed);
-        if(lanes>=0){
-            if(lanes==1){c.subgroup_matrix=true;break;}
-            if(lanes==2)c.matrix_probe_required=true;
-            continue;
-        }
+        lanes=origami_matrix_lanes(adapter,i,fixed);
 #endif
-        if(!fixed && !s.minSubgroupSize && !s.maxSubgroupSize)c.matrix_probe_required=true;
-        if((s.minSubgroupSize<=32 && s.maxSubgroupSize>=32) ||
-           (fixed && !s.minSubgroupSize && !s.maxSubgroupSize)){c.subgroup_matrix=true;break;}
+        if(lanes<0){
+            if(!s.minSubgroupSize && !s.maxSubgroupSize)lanes=fixed?1:2;
+            else lanes=s.minSubgroupSize<=32 && s.maxSubgroupSize>=32;
+        }
+        if(lanes==1)confirmed=std::max(confirmed,s.M);
+        if(lanes==2)unverified=std::max(unverified,s.M);
     }
     wgpuAdapterInfoFreeMembers(info);
-    if(!shape)return portable(c,"No 16x16x16 FP16 to FP32 matrix configuration");
-    if(c.subgroup_matrix)c.matrix_probe_required=false;
-    if(!c.subgroup_matrix){
-        if(!c.matrix_probe_required)return portable(c,"Matrix configuration excludes 32 lanes");
-        if(!probe)return portable(c,"Matrix subgroup bounds missing, pipeline validation required");
-        c.subgroup_matrix=true;
-    }
+    if(!shape)return portable(c,"No 16x16x16 or 8x8x8 FP16 to FP32 matrix configuration");
+    if(!confirmed && !unverified)return portable(c,"Matrix configuration excludes 32 lanes");
+    c.matrix_probe_required=!confirmed;
+    if(!confirmed && !probe)return portable(c,"Matrix subgroup bounds missing, pipeline validation required");
+    c.matrix_size=confirmed?confirmed:unverified;
+    c.subgroup_matrix=true;
+    if(c.matrix_size==8)c.family="matrix8-wgsl";
     c.requires_subgroup_size_control=!fixed;
     c.subgroup_size=32;
     c.supported=true;
-    c.reason=fixed?"16x16x16 with fixed 32-lane subgroups":"16x16x16 with explicit 32-lane subgroups";
+    c.reason=std::string(c.matrix_size==8?"8x8x8":"16x16x16")+
+             (fixed?" with fixed 32-lane subgroups":" with explicit 32-lane subgroups");
     return c;
 }
 Capabilities query(WGPUAdapter adapter){return query_adapter(adapter,false);}
@@ -122,7 +127,7 @@ struct Context {
                 source="enable subgroups;enable subgroup_size_control;\n"+source;
                 source.insert(source.find("@compute"),"@subgroup_size(32) ");
             }
-            source=specialize_gemm(std::move(source),kernel->tn,kernel->tm,kernel->depth_u,kernel->wn,kernel->wm,!tn);
+            source=specialize_gemm(std::move(source),kernel->tn,kernel->tm,kernel->depth_u,kernel->wn,kernel->wm,!tn,caps.matrix_size);
         }else source=reduce_wgsl;
         WGPUShaderSourceWGSL wgsl=WGPU_SHADER_SOURCE_WGSL_INIT;wgsl.code=text(source);
         WGPUShaderModuleDescriptor mi=WGPU_SHADER_MODULE_DESCRIPTOR_INIT;mi.nextInChain=&wgsl.chain;mi.label=text(id);
@@ -141,6 +146,7 @@ Capabilities Context::capabilities()const{require(impl_!=nullptr,"empty context"
 Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Context>()){
     require(attach.device,"attach requires a device");impl_->attach=attach;impl_->caps=query_adapter(attach.adapter,attach.probe_matrix);
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
+    if(attach.force_portable)portable(impl_->caps,"Portable WGSL requested");
     if(impl_->caps.subgroup_matrix){
         for(auto f:{WGPUFeatureName_ShaderF16,WGPUFeatureName_Subgroups,WGPUFeatureName_ChromiumExperimentalSubgroupMatrix})
             if(!wgpuDeviceHasFeature(attach.device,f)){portable(impl_->caps,"Device missing required matrix features");break;}
@@ -166,6 +172,7 @@ Plan detail::Access::prepare_exact(const origami::webgpu::Context& owner,const G
     require(owner.impl_!=nullptr,"empty context");validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
     if(direct)require(!ctx->caps.subgroup_matrix && choice.groups==choice.tiles,"direct requires whole portable tiles");
     if(!ctx->caps.subgroup_matrix)portable_geometry(k,direct);
+    if(ctx->caps.matrix_size==8)k.id="matrix8_"+k.id;
     bool tn=g.orientation==Orientation::TN;auto a=2ULL*(tn?g.m:g.k)*g.lda,b=2ULL*(tn?g.n:g.k)*g.ldb,c=4ULL*g.n*g.ldc;
     if(a>l.maxStorageBufferBindingSize||b>l.maxStorageBufferBindingSize||c>l.maxStorageBufferBindingSize||choice.workspace>l.maxStorageBufferBindingSize||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||choice.groups>l.maxComputeWorkgroupsPerDimension||(choice.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))
         throw Error(Status::unsupported_operation,"no legal kernel within enabled WebGPU limits");

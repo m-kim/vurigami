@@ -111,6 +111,7 @@ $('run').onclick=async()=>{
       status('Validating the device and checking timing support…');const actual=await call({op:'capabilities',allow_host_timing:true});run.runtimeCapabilities=actual;
       if(actual.status!=='ok')throw Error(actual.message||actual.status);
       if(actual.result.family==='portable-wgsl')run.benchmark.kernelFamily=manifest.suite.portableKernelFamily;
+      if(actual.result.family==='matrix8-wgsl')run.benchmark.kernelFamily=manifest.suite.matrix8KernelFamily;
       const path=actual.result.subgroup_matrix?'Experimental subgroup matrix':'Portable WGSL';
       $('capability').textContent=`${path} · ${actual.result.selection_reason}. ${actual.result.timestamp_query?'GPU timing available.':'Host timing includes browser overhead.'}`;
       $('capability-details').textContent=JSON.stringify({...capabilities,runtime:actual.result},null,2);
@@ -150,7 +151,7 @@ async function leaderboard(){
   if(!config.leaderboardEnabled){$('leaderboard-status').textContent='Community results are not connected.';return;}
   $('leaderboard-status').textContent='Loading community results…';
   try{
-    const families={all:'all',portable:manifest.suite.portableKernelFamily,matrix:manifest.suite.kernelFamily};
+    const families={all:'all',portable:manifest.suite.portableKernelFamily,matrix8:manifest.suite.matrix8KernelFamily,matrix:manifest.suite.kernelFamily};
     const query=new URLSearchParams({family:families[$('family-filter').value],timing:'all'});
     const response=await fetch(endpoint('leaderboard?'+query));
     if(!response.ok)throw Error('Could not load community results');

@@ -38,7 +38,11 @@ void* wgpuBufferGetMappedRange(WGPUBuffer p,size_t offset,size_t){LOCK;if(mock::
 void wgpuBufferUnmap(WGPUBuffer){LOCK;mock::call("unmap_buffer");}
 uint64_t wgpuBufferGetSize(WGPUBuffer p){LOCK;auto h=mock::id(p);if(mock::buffers.count(h))return mock::buffers.at(h).size();const auto& c=mock::config;return c.has("buffer_sizes")?c.at("buffer_sizes").integer(std::to_string(h),UINT64_MAX):UINT64_MAX;}
 WGPUBufferUsage wgpuBufferGetUsage(WGPUBuffer p){LOCK;const auto& c=mock::config;return c.has("buffer_usages")?c.at("buffer_usages").integer(std::to_string(mock::id(p)),WGPUBufferUsage_Storage):WGPUBufferUsage_Storage;}
-WGPUShaderModule wgpuDeviceCreateShaderModule(WGPUDevice,const WGPUShaderModuleDescriptor* p){LOCK;if(mock::call("create_shader"))return nullptr;auto h=mock::create("shader");mock::shader_names[h]=std::string(p->label.data,p->label.length);return mock::handle<WGPUShaderModule>(h);}
+WGPUShaderModule wgpuDeviceCreateShaderModule(WGPUDevice,const WGPUShaderModuleDescriptor* p){LOCK;if(mock::call("create_shader"))return nullptr;if(mock::config.flag("capture_shader",false)){
+    const auto& code=reinterpret_cast<const WGPUShaderSourceWGSL*>(p->nextInChain)->code;
+    mock::event(Json::Object{{"kind","shader"},{"source",std::string(code.data,code.length)}});
+ }
+ auto h=mock::create("shader");mock::shader_names[h]=std::string(p->label.data,p->label.length);return mock::handle<WGPUShaderModule>(h);}
 void wgpuShaderModuleRelease(WGPUShaderModule p){LOCK;mock::destroy(mock::id(p),"shader");mock::shader_names.erase(mock::id(p));}
 WGPUComputePipeline wgpuDeviceCreateComputePipeline(WGPUDevice,const WGPUComputePipelineDescriptor* p){LOCK;if(mock::call("create_pipeline"))return nullptr;auto h=mock::create("pipeline");mock::shader_names[h]=mock::shader_names.at(mock::id(p->compute.module));mock::event(Json::Object{{"kind","pipeline"},{"kernel",mock::shader_names[h]}});return mock::handle<WGPUComputePipeline>(h);}
 void wgpuComputePipelineRelease(WGPUComputePipeline p){LOCK;mock::destroy(mock::id(p),"pipeline");mock::shader_names.erase(mock::id(p));}

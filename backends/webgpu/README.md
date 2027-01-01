@@ -7,7 +7,13 @@ header, Vulkan command buffer or Vulkan SPIR-V is part of this port.
 ## Kernel selection
 
 Call `query(adapter)` before creating the device. When `subgroup_matrix` is true,
-the adapter supports 16×16×16 FP16 → FP32 matrices with 32-lane subgroups.
+the adapter supports FP16 → FP32 matrices with 32-lane subgroups.
+`matrix_size` identifies the square fragment size (16 or 8), or zero for
+portable WGSL. Selection prefers confirmed shapes, then larger fragments.
+The 8×8×8 path uses four output fragments and two K steps for each logical
+16×16×16 multiply. It preserves the tile catalogue, packing, Stream-K
+partitioning and reduction. The SM75 cost model is extrapolated for this path.
+The native example runner selects Metal on macOS.
 Enable `ShaderF16`, `Subgroups` and `ChromiumExperimentalSubgroupMatrix` together
 to use that path. When `requires_subgroup_size_control` is true, also enable
 `SubgroupSizeControl`. The matrix shader then requests `@subgroup_size(32)`.
@@ -16,7 +22,8 @@ When Chrome omits the matrix-specific subgroup bounds on a variable-width
 adapter, `query` sets `matrix_probe_required` and defaults to portable WGSL.
 The browser runner requests the matrix and size control features, then sets
 `AttachInfo.probe_matrix` to prepare TN and NT shaders inside a validation
-error scope. It keeps the context on success and creates a portable context
+error scope. The runner also validates 8×8×8 shaders on fixed-width adapters.
+It keeps the context on success and creates a portable context
 on rejection. No work is dispatched during this check. See `examples/app.hpp`.
 The benchmark reports the selection reason in its runtime capabilities.
 Larger matrix tiles need increased device limits. Unknown

@@ -33,6 +33,29 @@ class ProtocolTests(unittest.TestCase):
         result=subprocess.run([ADAPTER],input=''.join(line+'\n' for line in lines),capture_output=True,text=True,timeout=20)
         self.assertEqual(result.returncode,0,result.stderr)
         return [json.loads(x) for x in result.stdout.splitlines()]
+    def test_matrix8_fragments(self):
+        for orientation in ('TN','NT'):
+            for size in (8,16):
+                caps=dict(matrix_m=size,matrix_n=size,matrix_k=size)
+                request=dict(protocol=1,id='fragments',op='record',allow_extrapolated_profile=True,
+                             problem=dict(m=32,n=32,k=1024,orientation=orientation),
+                             environment=dict(caps=caps,capture_shader=True))
+                reply=self.exchange([json.dumps(request)])[0]
+                self.assertEqual(reply['status'],'ok',reply)
+                plan=reply['result']['plan']
+                self.assertEqual(plan['family']=='matrix8-wgsl',size==8)
+                self.assertEqual(plan['kernel'].startswith('matrix8_'),size==8)
+                source=[e['source'] for e in reply['audit']['events'] if e['kind']=='shader'][-1]
+                self.assertIn(f'subgroup_matrix_left<f16,{size},{size}>',source)
+                self.assertIn(f'subgroup_matrix_right<f16,{size},{size}>',source)
+                wm,wn=map(int,plan['kernel'].split('_w')[-1].split('x'))
+                fragments=plan['m']*plan['n']//(wm*wn*size*size)
+                self.assertEqual(source.count(f'subgroup_matrix_result<f32,{size},{size}>'),fragments)
+                self.assertEqual(source.count('subgroupMatrixMultiplyAccumulate('),fragments*plan['depth_u']//size)
+                for buffer in ('c','scratch'):
+                    self.assertEqual(source.count('subgroupMatrixStore<row_major>(&'+buffer+','),fragments)
+                self.assertEqual(reply['audit']['live'],0)
+
     def test_matrix_subgroup_control(self):
         cases=[
             ({}, {}, True),

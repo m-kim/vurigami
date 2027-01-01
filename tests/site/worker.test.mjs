@@ -84,6 +84,31 @@ test('API errors do not disclose database or credential details',async()=>{
   const response=await createHandler(manifest,challenge)(new Request('https://benchmark.example/api/leaderboard'),env);assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/private-test-key|SQL/);sqlite.close();
 });
 
+test('8x8x8 submissions have a distinct family and require matching kernels',async()=>{
+  const {env,sqlite}=environment(),deployment=structuredClone(manifest),run=structuredClone(validRun);
+  deployment.suite.matrix8KernelFamily='matrix8-v1';
+  const handler=createHandler(deployment,challenge);
+  run.benchmark.kernelFamily=deployment.suite.matrix8KernelFamily;
+  assert.equal((await handler(request(run),env)).status,400);
+  for(const entry of run.cases){
+    const r=entry.response.result;
+    r.family='matrix8-wgsl';r.kernel='matrix8_'+r.kernel;
+  }
+  const wrong=structuredClone(run);
+  wrong.benchmark.kernelFamily=manifest.suite.kernelFamily;
+  assert.equal((await handler(request(wrong),env)).status,400);
+  const receipt=await handler(request(run),env);
+  assert.equal(receipt.status,201);
+  assert.equal((await receipt.json()).submatrixType,'8x8x8');
+  const list=async family=>(await (await handler(new Request('https://benchmark.example/api/leaderboard?family='+family),env)).json()).runs;
+  assert.deepEqual(await list(manifest.suite.kernelFamily),[]);
+  for(const filter of ['matrix8-v1','all']){
+    const rows=await list(filter);
+    assert.deepEqual(rows.map(r=>[r.id,r.submatrix_type]),[[run.id,'8x8x8']]);
+  }
+  sqlite.close();
+});
+
 test('portable GPU timings have a separate leaderboard',async()=>{
   const {env,sqlite}=environment(),deployment=structuredClone(manifest),run=structuredClone(validRun);
   deployment.suite.portableKernelFamily='portable-v1';

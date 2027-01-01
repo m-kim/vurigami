@@ -3,6 +3,7 @@
   "id": "vurigami-gemm-v1",
   "precision": "fp16-fp32",
   "portableKernelFamily": "portable-wgsl-f16-f32-v1",
+  "matrix8KernelFamily": "matrix8-f16-f32-subgroup32-v1",
   "kernelFamily": "matrix16-f16-f32-subgroup32-v1",
   "description": "Aligned column-major TN/NT GEMMs; synthetic FP16 inputs, FP32 accumulation and output. Model-derived projections and one synthetic long-K control; no model weights or inference.",
   "protocol": {

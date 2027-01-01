@@ -50,8 +50,23 @@ struct App {
         const char* toggles_list[]={"allow_unsafe_apis","vulkan_enable_f16_on_nvidia"};bool workaround=std::getenv("ORIGAMI_ALLOW_NVIDIA_F16_WORKAROUND")!=nullptr;
         WGPUDawnTogglesDescriptor toggles=WGPU_DAWN_TOGGLES_DESCRIPTOR_INIT;toggles.enabledToggleCount=workaround?2:1;toggles.enabledToggles=toggles_list;
         WGPUInstanceDescriptor instance_desc=WGPU_INSTANCE_DESCRIPTOR_INIT;instance_desc.nextInChain=&toggles.chain;native=std::make_unique<dawn::native::Instance>(&instance_desc);instance=native->Get();
-        WGPURequestAdapterOptions options=WGPU_REQUEST_ADAPTER_OPTIONS_INIT;options.backendType=WGPUBackendType_Vulkan;options.nextInChain=&toggles.chain;
-        for(auto& candidate:native->EnumerateAdapters(&options)){WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;if(wgpuAdapterGetInfo(candidate.Get(),&info)!=WGPUStatus_Success)continue;bool target=info.vendorID==0x10de&&info.deviceID==0x1f15;wgpuAdapterInfoFreeMembers(info);if(target){adapter=candidate.Get();wgpuAdapterAddRef(adapter);break;}}
+        WGPURequestAdapterOptions options=WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
+        options.nextInChain=&toggles.chain;
+#ifdef __APPLE__
+        options.backendType=WGPUBackendType_Metal;
+#else
+        options.backendType=WGPUBackendType_Vulkan;
+#endif
+        for(auto& candidate:native->EnumerateAdapters(&options)){
+#ifndef __APPLE__
+            WGPUAdapterInfo info=WGPU_ADAPTER_INFO_INIT;
+            if(wgpuAdapterGetInfo(candidate.Get(),&info)!=WGPUStatus_Success)continue;
+            bool target=info.vendorID==0x10de&&info.deviceID==0x1f15;
+            wgpuAdapterInfoFreeMembers(info);
+            if(!target)continue;
+#endif
+            adapter=candidate.Get();wgpuAdapterAddRef(adapter);break;
+        }
 #endif
         expect(adapter,"no WebGPU adapter");auto caps=origami::webgpu::query(adapter);if(!caps.supported)throw origami::webgpu::Error(origami::webgpu::Status::unsupported_device,caps.reason);
         WGPULimits available=WGPU_LIMITS_INIT;expect(wgpuAdapterGetLimits(adapter,&available)==WGPUStatus_Success,"query adapter limits");
@@ -74,7 +89,8 @@ struct App {
     std::unique_ptr<origami::webgpu::Context> create_context(){
         using namespace origami::webgpu;
         auto ctx=std::make_unique<Context>(AttachInfo{adapter,device,true,probe_matrix});
-        if(!probe_matrix || !ctx->capabilities().subgroup_matrix)return ctx;
+        const auto selected=ctx->capabilities();
+        if(!selected.subgroup_matrix || (!probe_matrix && selected.matrix_size!=8))return ctx;
 
         // Validate the production matrix shaders before any dispatch. Keep
         // successful pipelines cached and discard the entire context on error.
@@ -102,11 +118,11 @@ struct App {
         wgpuDevicePopErrorScope(device,cb);
         wait(result->done);
         if(result->ok && probe_result.empty()){
-            probe_result="16x16x16 FP16 to FP32 with 32 lanes validated by the device";
+            probe_result=selected.reason+" validated by the device";
             return ctx;
         }
         probe_result="32-lane matrix pipeline rejected. "+(probe_result.empty()?result->message:probe_result);
-        return std::make_unique<Context>(AttachInfo{adapter,device,true});
+        return std::make_unique<Context>(AttachInfo{adapter,device,true,false,true});
     }
     void check_errors(){std::lock_guard<std::mutex> guard(mutex);if(!errors.empty())throw std::runtime_error(errors);}
     void submit(WGPUCommandEncoder encoder){auto command=wgpuCommandEncoderFinish(encoder,nullptr);wgpuQueueSubmit(queue,1,&command);wgpuCommandBufferRelease(command);wgpuCommandEncoderRelease(encoder);}

@@ -5,7 +5,8 @@ The browser generates synthetic inputs, checks output samples and buffer guards,
 and times real GEMMs. No model weights, CUDA runtime or Python process run on a
 visitor's machine. Inspired by [Dioramai](https://dioramai.io/).
 
-The C++ runtime selects portable tiled WGSL or subgroup matrices. Both use the
+The C++ runtime selects portable tiled WGSL (4×4×16) or subgroup matrices
+(8×8×8 or 16×16×16). All three use the
 same inputs and correctness checks. GPU timestamp results have separate
 leaderboards by kernel family. When timestamp queries are unavailable the site
 measures host time through GPU completion, including submission and readback

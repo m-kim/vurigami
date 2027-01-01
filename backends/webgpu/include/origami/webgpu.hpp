@@ -15,17 +15,19 @@ struct Capabilities {
     bool supported=false;
     std::string reason,family;
     uint32_t vendor_id=0,device_id=0,subgroup_size=0;
-    // True when the adapter supports the 16x16x16 FP16 to FP32 matrix path.
+    // True for a selected FP16 to FP32 subgroup matrix configuration.
     bool subgroup_matrix=false;
     // Request SubgroupSizeControl when the matrix kernel must pin 32 lanes.
     bool requires_subgroup_size_control=false;
     // A matching matrix exists, but its subgroup limits were omitted.
     bool matrix_probe_required=false;
+    uint32_t matrix_size=0; // Selected square M/N/K, or zero for portable WGSL.
 };
 Capabilities query(WGPUAdapter adapter);
 struct AttachInfo { WGPUAdapter adapter=nullptr; WGPUDevice device=nullptr; bool allow_extrapolated_profile=false;
     // Only opt in when validating the pipeline before dispatch.
     bool probe_matrix=false;
+    bool force_portable=false;
 };
 struct PrepareOptions {
     uint64_t workspace_limit=32ULL*1024*1024;
