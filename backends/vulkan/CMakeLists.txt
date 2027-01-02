@@ -3,6 +3,7 @@ add_library(Vurigami::Vulkan ALIAS vurigami_vulkan)
 
 target_sources(vurigami_vulkan
     PRIVATE
+        src/kernels.cpp
         src/vulkan.cpp
     PUBLIC
         FILE_SET public_headers TYPE HEADERS

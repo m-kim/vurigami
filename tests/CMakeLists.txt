@@ -56,11 +56,19 @@ target_link_libraries(vurigami_contract PRIVATE Vurigami::Vulkan)
 vurigami_configure_target(vurigami_contract)
 add_test(NAME vurigami_contract COMMAND vurigami_contract)
 
-add_executable(vurigami_test_adapter adapters/cpp.cpp support/mock_vulkan.cpp)
-target_include_directories(vurigami_test_adapter PRIVATE
-    support "${library_source_dir}/src"
-)
-target_link_libraries(vurigami_test_adapter PRIVATE Vurigami::Vulkan Threads::Threads)
+add_library(vurigami_mock_vulkan OBJECT support/mock_vulkan.cpp)
+target_include_directories(vurigami_mock_vulkan PUBLIC support PRIVATE "${library_source_dir}/src")
+target_link_libraries(vurigami_mock_vulkan PUBLIC Vurigami::Vulkan Threads::Threads)
+vurigami_configure_target(vurigami_mock_vulkan)
+
+add_executable(vurigami_kernel_selection kernel_selection.cpp)
+target_link_libraries(vurigami_kernel_selection PRIVATE vurigami_mock_vulkan)
+vurigami_configure_target(vurigami_kernel_selection)
+add_test(NAME vurigami_kernel_selection COMMAND vurigami_kernel_selection)
+set_tests_properties(vurigami_kernel_selection PROPERTIES LABELS cpu TIMEOUT 30)
+
+add_executable(vurigami_test_adapter adapters/cpp.cpp)
+target_link_libraries(vurigami_test_adapter PRIVATE vurigami_mock_vulkan)
 vurigami_configure_target(vurigami_test_adapter)
 
 add_test(NAME vurigami_conformance COMMAND "${Python3_EXECUTABLE}"

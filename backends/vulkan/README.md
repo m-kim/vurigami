@@ -1,10 +1,8 @@
 # Vurigami Vulkan backend
 
-An installable C++17 library that supplies GEMM shaders, Stream-K scheduling and
-kernel selection to an application that already uses Vulkan. The application
-supplies its device, buffers, workspace and command buffers. The library records
-GPU work without creating a queue, submitting commands, waiting, moving tensors
-or allocating operand memory.
+An installable C++17 library that selects precompiled GEMM shaders and schedules
+Stream-K work. Use `select_kernel()` to build pipelines in your own runtime, or
+`Context::prepare()` to let Vurigami manage pipelines and record commands.
 
 Vulkan selects the largest supported square subgroup matrix, preferring
 16×16×16 over 8×8×8. Both require FP16 inputs and FP32 accumulation and output.
@@ -55,7 +53,65 @@ The current API is C++ and has no stable binary ABI promise; rebuild application
 against the installed headers and library. Maintainers can regenerate embedded
 shaders with [tools/rebuild_shaders.py](tools/rebuild_shaders.py).
 
-## Integration contract
+## Retrieve a precompiled kernel
+
+Query the physical device once. The resulting snapshot includes the device limits
+needed to select kernels for any number of shapes. Selection runs on the CPU
+without a logical device, Vulkan calls, GPU memory, shader compilation or tuning.
+
+```cpp
+#include <vurigami/vulkan.hpp>
+
+const auto caps = vurigami::query(instance, physical);
+const auto plan = vurigami::select_kernel(caps, {192, 32, 576});  // packed TN
+
+VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+module.pCode = plan.gemm.spirv;
+module.codeSize = plan.gemm.spirv_bytes;
+const auto specialization = plan.gemm.specialization_info();
+const auto workspace_bytes = plan.info.workspace_bytes;
+```
+
+Use `Gemm::packed(M, N, K, orientation, input_type)` for any of the four layouts.
+The input type defaults to FP16. Specify all three leading dimensions in
+`Gemm` for padded matrices. Pass `PrepareOptions{0}` as
+the third argument to select a single dispatch with no workspace. An unsupported
+shape raises `Error` with `Status::unsupported_operation`.
+
+Before device creation, use `plan.required_features` and the extension requirements
+below. For an existing logical device, first restrict the snapshot to the features
+you enabled, then reuse it for each selection.
+
+```cpp
+const auto target = caps.with_enabled(enabled);
+const auto nt = vurigami::Gemm::packed(M, N, K, vurigami::Orientation::NT);
+const auto direct = vurigami::select_kernel(target, nt, {0});
+```
+
+The returned `KernelPlan` contains the complete dispatch information.
+
+1. Create a pipeline layout with `descriptor_layout` at set 0 and `push_range`.
+   Populate the four storage buffers with `plan.descriptors(bindings)`. This
+   validates the views, maps public A and B to shader order and handles the
+   unused scratch binding on direct stores.
+2. For each dispatch, use its SPIR-V, `entry_point`, `stage_flags` and
+   `specialization_info()` for the compute stage. Omit specialization when
+   `mapEntryCount` is zero. When `required_subgroup_size` is nonzero, chain
+   `VkPipelineShaderStageRequiredSubgroupSizeCreateInfo` to the stage.
+   The driver creates a device-specific pipeline from SPIR-V. Cache it by
+   module, specialization values and subgroup settings within that device and layout.
+3. Bind the descriptors and GEMM pipeline, push `plan.push_constants` unchanged
+   and dispatch `plan.gemm.grid` using its x, y and z workgroup counts.
+4. If `plan.reduction` is present, insert `plan.reduction_barrier` with compute
+   shader stages on both sides. Bind the reduction pipeline and dispatch its
+   grid with the same descriptors and push constants.
+
+SPIR-V pointers reference immutable library storage. The specialization view
+borrows values from the dispatch, so obtain it after copying or moving the plan
+and retain the dispatch through pipeline creation. The [Vulkan execution
+backend](src/vulkan.cpp) implements these steps using the same selector.
+
+## Let Vurigami record commands
 
 1. Call `vurigami::query(instance, physical_device)` before logical-device
    creation. An unsupported result includes a reason and can route to another

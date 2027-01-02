@@ -19,7 +19,9 @@ def expected_source_files(cache):
     for backend in ['VULKAN','WEBGPU']:
         value=options.get('VURIGAMI_BUILD_'+backend,'')
         enabled=value not in {'','0','OFF','NO','FALSE','N','IGNORE','NOTFOUND'} and not value.endswith('-NOTFOUND')
-        if enabled:expected.add('backends/'+backend.lower()+'/src/'+backend.lower()+'.cpp')
+        if enabled:
+            expected.add('backends/'+backend.lower()+'/src/'+backend.lower()+'.cpp')
+            if backend=='VULKAN':expected.add('backends/vulkan/src/kernels.cpp')
     return expected
 
 def main():

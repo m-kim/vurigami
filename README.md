@@ -1,8 +1,9 @@
 # Vurigami
 
 A prototype GEMM library with a shared C++17 selector and Vulkan and WebGPU
-backends. Applications supply their GPU device, buffers, workspace and command
-recording objects; Vurigami selects a configuration and records Stream-K work.
+backends. Vulkan applications can [retrieve precompiled SPIR-V](backends/vulkan/README.md#retrieve-a-precompiled-kernel)
+for a GEMM shape and manage their own pipelines. Both backends can also record
+Stream-K work using application-owned devices, buffers and command recording objects.
 The WebGPU backend also compiles directly from C++ to WebAssembly.
 
 The aim is to raise the floor with a small kernel set. Vendor and device-family
@@ -28,7 +29,7 @@ kernel requirements still apply; broader vendor/family support is incremental.
 | Directory | CMake target | Responsibility |
 |---|---|---|
 | [core](core/README.md) | `Vurigami::Core` | Catalogue, ranking and Stream-K partition/workspace calculations |
-| [backends/vulkan](backends/vulkan/README.md) | `Vurigami::Vulkan` | Vulkan device checks, embedded SPIR-V and command recording |
+| [backends/vulkan](backends/vulkan/README.md) | `Vurigami::Vulkan` | Device discovery, SPIR-V selection, dispatch metadata and optional command recording |
 | [backends/webgpu](backends/webgpu/README.md) | `Vurigami::WebGPU` | WebGPU device checks, WGSL and command recording |
 | [tests](tests/README.md) | — | Shared mathematical oracles and backend conformance |
 | [site](site/README.md) | `vurigami_benchmark_site` | Browser benchmark, result contract and Cloudflare API |

@@ -8,7 +8,7 @@ SPEC=importlib.util.spec_from_file_location('vurigami_coverage',Path(__file__).w
 coverage=importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(coverage)
 CORE={'core/src/tn/model.cpp','core/src/nt/model.cpp'}
-VULKAN='backends/vulkan/src/vulkan.cpp'
+VULKAN={'backends/vulkan/src/vulkan.cpp','backends/vulkan/src/kernels.cpp'}
 WEBGPU='backends/webgpu/src/webgpu.cpp'
 
 class CoverageScopeTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class CoverageScopeTests(unittest.TestCase):
 
     def test_vulkan_preset_true_false(self):
         cache='VURIGAMI_BUILD_VULKAN:BOOL=TRUE\nVURIGAMI_BUILD_WEBGPU:BOOL=FALSE\n'
-        self.assertEqual(coverage.expected_source_files(cache),CORE|{VULKAN})
+        self.assertEqual(coverage.expected_source_files(cache),CORE|VULKAN)
 
     def test_command_line_on_off(self):
         cache='VURIGAMI_BUILD_VULKAN:BOOL=OFF\nVURIGAMI_BUILD_WEBGPU:BOOL=ON\n'
@@ -26,7 +26,7 @@ class CoverageScopeTests(unittest.TestCase):
 
     def test_combined_backends(self):
         cache='VURIGAMI_BUILD_VULKAN:BOOL=ON\nVURIGAMI_BUILD_WEBGPU:BOOL=TRUE\n'
-        self.assertEqual(coverage.expected_source_files(cache),CORE|{VULKAN,WEBGPU})
+        self.assertEqual(coverage.expected_source_files(cache),CORE|VULKAN|{WEBGPU})
 
     def test_disabled_and_absent_backends(self):
         self.assertEqual(coverage.expected_source_files(''),CORE)
