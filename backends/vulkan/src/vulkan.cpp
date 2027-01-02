@@ -4,6 +4,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <variant>
 #include <vector>
 
 namespace vurigami {
@@ -26,6 +27,11 @@ static Capabilities probe_matrix(VkInstance instance,VkPhysicalDevice physical) 
     out.api_version=props.properties.apiVersion;
     out.limits=props.properties.limits;
     if(props.properties.apiVersion<VK_API_VERSION_1_2){out.reason="Vulkan 1.2 required";return out;}
+    // Also query on devices that will take the portable path.
+    VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};features.pNext=&f12;
+    vkGetPhysicalDeviceFeatures2(physical,&features);
+    out.buffer_device_address=f12.bufferDeviceAddress;
     if(!(subgroup.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT) || !(subgroup.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT)){
         out.reason="32-lane compute subgroups with basic operations required";return out;
     }
@@ -40,9 +46,8 @@ static Capabilities probe_matrix(VkInstance instance,VkPhysicalDevice physical) 
     vkGetPhysicalDeviceProperties2(physical,&props);
     VkPhysicalDeviceCooperativeMatrixFeaturesKHR cm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
     VkPhysicalDeviceSubgroupSizeControlFeatures subgroup_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};subgroup_features.pNext=&cm;
-    VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};f12.pNext=&subgroup_features;
-    VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};f11.pNext=&f12;
-    VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};features.pNext=&f11;
+    VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};f11.pNext=&subgroup_features;
+    features.pNext=&f11;
     vkGetPhysicalDeviceFeatures2(physical,&features);
     if(!(matrix.cooperativeMatrixSupportedStages&VK_SHADER_STAGE_COMPUTE_BIT)){
         out.reason="compute cooperative matrices required";return out;
@@ -129,8 +134,12 @@ struct Context {
 };
 struct Plan {
     std::shared_ptr<Context> context;
-    KernelPlan kernel;
+    std::variant<KernelPlan,BdaKernelPlan> selection;
     VkPipeline pipeline=VK_NULL_HANDLE;
+    const KernelDispatchPlan& dispatch() const {
+        return std::visit([](const auto& k)->const KernelDispatchPlan&{return k;},selection);
+    }
+    void record(VkCommandBuffer,VkDescriptorSet,const VkPushConstantRange&,const void*) const;
 };
 struct Invocation {
     std::shared_ptr<Plan> plan;
@@ -145,39 +154,53 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
     impl_->attach=attach;
     impl_->caps=query(attach.instance,attach.physical_device).with_enabled(attach.enabled);
     if(!impl_->caps.supported)throw Error(Status::unsupported_device,impl_->caps.reason);
-    VkDescriptorSetLayoutCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    di.bindingCount=uint32_t(KernelPlan::descriptor_layout.size());
-    di.pBindings=KernelPlan::descriptor_layout.data();
-    check(vkCreateDescriptorSetLayout(attach.device,&di,nullptr,&impl_->descriptors),"create descriptor layout");
+    const bool bda=attach.addressing==Addressing::device_address;
+    require(bda || attach.addressing==Addressing::descriptors,"unknown addressing mode");
     VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    li.setLayoutCount=1;li.pSetLayouts=&impl_->descriptors;
-    li.pushConstantRangeCount=1;li.pPushConstantRanges=&KernelPlan::push_range;
+    if(bda){
+        detail::require_bda(impl_->caps);
+        li.pPushConstantRanges=&BdaKernelPlan::push_range;
+    }else{
+        VkDescriptorSetLayoutCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        di.bindingCount=uint32_t(KernelPlan::descriptor_layout.size());
+        di.pBindings=KernelPlan::descriptor_layout.data();
+        check(vkCreateDescriptorSetLayout(attach.device,&di,nullptr,&impl_->descriptors),"create descriptor layout");
+        li.setLayoutCount=1;li.pSetLayouts=&impl_->descriptors;
+        li.pPushConstantRanges=&KernelPlan::push_range;
+    }
+    li.pushConstantRangeCount=1;
     check(vkCreatePipelineLayout(attach.device,&li,nullptr,&impl_->layout),"create pipeline layout");
     if(detail::supports_reduction(impl_->caps.limits))
-        impl_->reduction=impl_->pipeline(detail::reduction_dispatch(1));
+        impl_->reduction=impl_->pipeline(detail::reduction_dispatch(1,bda));
 }
 
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     require(impl_!=nullptr,"empty context");
     auto p=std::make_shared<detail::Plan>();
     p->context=impl_;
-    p->kernel=select_kernel(impl_->caps,g,options);
-    const auto& id=p->kernel.info.kernel;
+    if(impl_->attach.addressing==Addressing::device_address)
+        p->selection=select_bda_kernel(impl_->caps,g,options);
+    else
+        p->selection=select_kernel(impl_->caps,g,options);
+    const auto& kernel=p->dispatch();
+    const auto& id=kernel.info.kernel;
     std::lock_guard<std::mutex> guard(impl_->mutex);
     auto found=impl_->pipelines.find(id);
     if(found==impl_->pipelines.end()){
-        auto pipeline=impl_->pipeline(p->kernel.gemm);
+        auto pipeline=impl_->pipeline(kernel.gemm);
         try{found=impl_->pipelines.emplace(id,pipeline).first;}
         catch(...){vkDestroyPipeline(impl_->attach.device,pipeline,nullptr);throw;}
     }
     p->pipeline=found->second;return Plan(p);
 }
 Plan::Plan(std::shared_ptr<detail::Plan> p):impl_(std::move(p)){}
-const PlanInfo& Plan::info() const {require(impl_!=nullptr,"empty plan");return impl_->kernel.info;}
+const PlanInfo& Plan::info() const {require(impl_!=nullptr,"empty plan");return impl_->dispatch().info;}
 Invocation::Invocation(std::shared_ptr<detail::Invocation> p):impl_(std::move(p)){}
 Invocation Plan::bind(const Bindings& bindings) const {
     require(impl_!=nullptr,"empty plan");const auto& p=*impl_;const auto& ctx=*p.context;
-    const auto buffers=p.kernel.descriptors(bindings);
+    const auto* kernel=std::get_if<KernelPlan>(&p.selection);
+    require(kernel,"bind requires a descriptor plan");
+    const auto buffers=kernel->descriptors(bindings);
     auto invocation=std::make_shared<detail::Invocation>();invocation->plan=impl_;
     VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,4};VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};pi.maxSets=1;pi.poolSizeCount=1;pi.pPoolSizes=&size;
     check(vkCreateDescriptorPool(ctx.attach.device,&pi,nullptr,&invocation->pool),"create invocation descriptor pool");
@@ -198,13 +221,30 @@ Invocation Plan::bind(const Bindings& bindings) const {
 void Invocation::record(VkCommandBuffer command) const {
     require(impl_!=nullptr&&command,"record requires invocation and command buffer");
     const auto& p=*impl_->plan;
-    const auto& c=*p.context;
-    const auto& kernel=p.kernel;
-    const auto& push=kernel.push_range;
+    const auto& kernel=std::get<KernelPlan>(p.selection);
+    p.record(command,impl_->set,kernel.push_range,kernel.push_constants.data());
+}
+GemmArguments Plan::pack(const DeviceAddresses& addresses) const {
+    require(impl_!=nullptr,"empty plan");
+    const auto* kernel=std::get_if<BdaKernelPlan>(&impl_->selection);
+    require(kernel,"device addresses require a device_address context");
+    return kernel->pack(addresses);
+}
+void Plan::record(VkCommandBuffer command,const BdaPushConstants& push) const {
+    require(impl_!=nullptr&&command,"record requires a plan and command buffer");
+    const auto* kernel=std::get_if<BdaKernelPlan>(&impl_->selection);
+    require(kernel,"device addresses require a device_address context");
+    push.validate();
+    impl_->record(command,VK_NULL_HANDLE,kernel->push_range,&push);
+}
+void detail::Plan::record(VkCommandBuffer command,VkDescriptorSet set,const VkPushConstantRange& push,
+                          const void* constants) const {
+    const auto& c=*context;
+    const auto& kernel=dispatch();
     const auto& grid=kernel.gemm.grid;
-    vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,p.pipeline);
-    vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,c.layout,0,1,&impl_->set,0,nullptr);
-    vkCmdPushConstants(command,c.layout,push.stageFlags,push.offset,push.size,kernel.push_constants.data());
+    vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
+    if(set)vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,c.layout,0,1,&set,0,nullptr);
+    vkCmdPushConstants(command,c.layout,push.stageFlags,push.offset,push.size,constants);
     vkCmdDispatch(command,grid.x,grid.y,grid.z);
     if(kernel.reduction){
         vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,

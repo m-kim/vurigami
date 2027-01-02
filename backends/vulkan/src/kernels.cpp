@@ -1,6 +1,7 @@
 #include "kernels.hpp"
 #include <vurigami/core/layouts.hpp>
 #include <algorithm>
+#include <type_traits>
 
 namespace vurigami {
 using detail::require;
@@ -20,6 +21,26 @@ const uint32_t edge_code[]={
 const uint32_t reduction_code[]={
 #include "reduce_spv.inc"
 };
+const uint32_t tn_bda[]={
+#include "tn_bda_spv.inc"
+};
+const uint32_t nt_bda[]={
+#include "nt_bda_spv.inc"
+};
+const uint32_t portable_bda[]={
+#include "portable_bda_spv.inc"
+};
+const uint32_t edge_bda[]={
+#include "edge_bda_spv.inc"
+};
+const uint32_t reduction_bda[]={
+#include "reduce_bda_spv.inc"
+};
+
+template<std::size_t N>
+KernelDispatch module(const uint32_t (&code)[N]) {
+    return {code,sizeof(code)};
+}
 }
 
 namespace detail {
@@ -32,8 +53,15 @@ void use_portable(Capabilities& caps){
     caps.max_compute_workgroup_subgroups=0;
 }
 
-KernelDispatch reduction_dispatch(uint32_t groups) {
-    KernelDispatch dispatch{reduction_code,sizeof(reduction_code)};
+void require_bda(const Capabilities& caps) {
+    if(!caps.buffer_device_address)
+        throw Error(Status::unsupported_device,"bufferDeviceAddress is unavailable or disabled");
+    if(caps.limits.maxPushConstantsSize<BdaKernelPlan::push_range.size)
+        throw Error(Status::unsupported_device,"insufficient push constant space for device addresses");
+}
+
+KernelDispatch reduction_dispatch(uint32_t groups,bool bda) {
+    auto dispatch=bda?module(reduction_bda):module(reduction_code);
     dispatch.grid.x=groups;
     return dispatch;
 }
@@ -41,6 +69,7 @@ KernelDispatch reduction_dispatch(uint32_t groups) {
 
 Capabilities Capabilities::with_enabled(const EnabledFeatures& e) const {
     auto caps=*this;
+    caps.buffer_device_address=buffer_device_address && e.buffer_device_address;
     if(supported && matrix_size!=4 &&
        (!e.cooperative_matrix || !e.shader_float16 || !e.storage_buffer_16bit ||
         !e.vulkan_memory_model || !e.vulkan_memory_model_device_scope ||
@@ -61,8 +90,11 @@ VkSpecializationInfo KernelDispatch::specialization_info() const & {
     return {specialization_count,entries.data(),specialization_count*sizeof(uint32_t),specialization.data()};
 }
 
-KernelPlan select_kernel(const Capabilities& caps,const Gemm& g,const PrepareOptions& options) {
+template<class Result>
+static Result select(const Capabilities& caps,const Gemm& g,const PrepareOptions& options) {
+    constexpr bool bda=std::is_same_v<Result,BdaKernelPlan>;
     if(!caps.supported) throw Error(Status::unsupported_device,caps.reason);
+    if constexpr(bda)detail::require_bda(caps);
     require(caps.matrix_size==4 || caps.matrix_size==8 || caps.matrix_size==16,"invalid matrix size");
     const vurigami_layouts::Problem problem{g.m,g.n,g.k,g.lda,g.ldb,g.ldc,g.orientation,g.input_type};
     require(problem.valid_format(),"unknown orientation or input type");
@@ -81,40 +113,75 @@ KernelPlan select_kernel(const Capabilities& caps,const Gemm& g,const PrepareOpt
             if(!kernel.portable() && caps.requires_subgroup_size_control &&
                kernel.threads/32>caps.max_compute_workgroup_subgroups)return false;
             if(candidate.split_tiles && !can_reduce)return false;
-            if(candidate.workspace>options.workspace_limit || candidate.workspace>limits.maxStorageBufferRange)return false;
+            if(candidate.workspace>options.workspace_limit || (!bda && candidate.workspace>limits.maxStorageBufferRange))return false;
             return kernel.shared<=limits.maxComputeSharedMemorySize &&
                    kernel.threads<=limits.maxComputeWorkGroupInvocations &&
                    kernel.threads<=limits.maxComputeWorkGroupSize[0];
         });
-    if(a>limits.maxStorageBufferRange||b>limits.maxStorageBufferRange||c>limits.maxStorageBufferRange||!best)
-        throw Error(Status::unsupported_operation,"no legal kernel within shape, descriptor and workspace limits");
+    if(!best || (!bda && std::max({a,b,c})>limits.maxStorageBufferRange))
+        throw Error(Status::unsupported_operation,"no legal kernel within shape, device and workspace limits");
 
     const auto& k=best->kernel;
     const bool portable=k.portable();
-    KernelPlan result;
+    Result result;
     result.info={k.id,portable?"portable-vulkan":caps.family,k.tm,k.tn,k.depth_u,
                  best->groups,best->split_tiles,best->workspace,a,b,c,
                  portable || !tn || caps.extrapolated_profile,portable?4u:caps.matrix_size};
-    result.storage_alignment=std::max<VkDeviceSize>(1,limits.minStorageBufferOffsetAlignment);
+    if constexpr(!bda)result.storage_alignment=std::max<VkDeviceSize>(1,limits.minStorageBufferOffsetAlignment);
     auto& dispatch=result.gemm;
     if(k.guarded()){
-        dispatch={edge_code,sizeof(edge_code)};
+        dispatch=bda?module(edge_bda):module(edge_code);
     }else if(portable){
-        dispatch={portable_code,sizeof(portable_code)};
+        dispatch=bda?module(portable_bda):module(portable_code);
     }else{
-        dispatch=tn?KernelDispatch{tn_code,sizeof(tn_code)}:KernelDispatch{nt_code,sizeof(nt_code)};
+        dispatch=tn?(bda?module(tn_bda):module(tn_code)):(bda?module(nt_bda):module(nt_code));
         result.required_features={true,true,true,true,true,true,caps.requires_subgroup_size_control};
         dispatch.stage_flags=VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT;
         if(caps.requires_subgroup_size_control) dispatch.required_subgroup_size=32;
     }
-    // The shaders compute the transposed product. Swap both axes and operands
-    // once here, so all consumers use the same shader ABI.
+    result.required_features.buffer_device_address=bda;
+    // Both shader variants compute the transposed product.
     dispatch.specialization={k.tn,k.tm,k.depth_u,k.wn,k.wm,8,k.threads,
                              portable?problem.portable_format():0u,result.info.matrix_size};
     dispatch.specialization_count=uint32_t(dispatch.specialization.size());
     dispatch.grid.x=best->groups;
-    result.push_constants={g.n,g.m,g.k,g.ldb,g.lda,g.ldc,k.tn,k.tm,k.depth_u,2,0,best->groups,best->slots};
-    if(best->split_tiles) result.reduction=detail::reduction_dispatch(reduction_groups);
+    const std::array<uint32_t,13> shape{g.n,g.m,g.k,g.ldb,g.lda,g.ldc,k.tn,k.tm,k.depth_u,2,0,best->groups,best->slots};
+    if constexpr(bda)result.shape=shape;
+    else result.push_constants=shape;
+    if(best->split_tiles) result.reduction=detail::reduction_dispatch(reduction_groups,bda);
+    return result;
+}
+
+KernelPlan select_kernel(const Capabilities& caps,const Gemm& g,const PrepareOptions& options) {
+    return select<KernelPlan>(caps,g,options);
+}
+
+BdaKernelPlan select_bda_kernel(const Capabilities& caps,const Gemm& g,const PrepareOptions& options) {
+    return select<BdaKernelPlan>(caps,g,options);
+}
+
+void BdaPushConstants::validate() const {
+    require(arguments && arguments%alignof(GemmArguments)==0,"missing or misaligned GEMM argument address");
+    require(arguments<=UINT64_MAX-sizeof(GemmArguments),"GEMM argument address range overflow");
+}
+
+GemmArguments BdaKernelPlan::pack(const DeviceAddresses& addresses) const {
+    require(gemm.spirv,"empty BDA kernel plan");
+    const std::array<VkDeviceAddress,4> start{addresses.a,addresses.b,addresses.c,addresses.workspace};
+    const std::array<VkDeviceSize,4> bytes{info.a_bytes,info.b_bytes,info.c_bytes,info.workspace_bytes};
+    const std::array<VkDeviceSize,4> alignment{input_alignment(),input_alignment(),output_alignment,workspace_alignment};
+    for(unsigned i=0;i<start.size();++i){
+        if(!bytes[i])continue;
+        require(start[i]!=0,"missing buffer device address");
+        require(start[i]%alignment[i]==0,"misaligned buffer device address");
+        require(start[i]<=UINT64_MAX-bytes[i],"device address range overflow");
+        // A and B may alias. C and active workspace must be disjoint from all earlier ranges.
+        if(i>=2)for(unsigned j=0;j<i;++j)
+            require(start[i]>=start[j]+bytes[j] || start[j]>=start[i]+bytes[i],
+                    "writable device address ranges overlap");
+    }
+    GemmArguments result{addresses.a,addresses.b,addresses.c,info.workspace_bytes?addresses.workspace:0};
+    std::copy(shape.begin(),shape.end(),result.parameters);
     return result;
 }
 

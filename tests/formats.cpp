@@ -65,11 +65,8 @@ static void run(App& app, api::Context& ctx, api::Orientation layout, api::Input
             std::memcpy(data(b)+2*(tb?q*ldb+j:j*ldb+q),&bits,2);
         }
     }
-#ifndef TEST_WEBGPU
-    const std::vector<uint8_t> original_a(data(a),data(a)+a.bytes), original_b(data(b),data(b)+b.bytes);
-#endif
-    auto op=plan.bind({a.view(),b.view(),c.view(),scratch.view()});
 #ifdef TEST_WEBGPU
+    auto op=plan.bind({a.view(),b.view(),c.view(),scratch.view()});
     a.upload(); b.upload(); c.upload(); scratch.upload();
     auto encoder=wgpuDeviceCreateCommandEncoder(app.device,nullptr);
     op.record(encoder); app.submit(encoder);
@@ -79,7 +76,19 @@ static void run(App& app, api::Context& ctx, api::Orientation layout, api::Input
     auto* out=result.data()+c.offset;
     app.check_errors();
 #else
-    app.run([&](auto cmd){op.record(cmd);});
+    const std::vector<uint8_t> original_a(data(a),data(a)+a.bytes), original_b(data(b),data(b)+b.bytes);
+    if(app.device_addresses){
+        const auto args=plan.pack({a.address(),b.address(),c.address(),info.workspace_bytes?scratch.address():0});
+        Buffer block(app,sizeof(args));
+        std::memcpy(data(block),&args,sizeof(args));
+        const api::BdaPushConstants push{block.address(),0};
+        app.run([&](auto cmd){plan.record(cmd,push);});
+        block.guards();
+        expect(!std::memcmp(data(block),&args,sizeof(args)),"argument block overwritten");
+    }else{
+        auto op=plan.bind({a.view(),b.view(),c.view(),scratch.view()});
+        app.run([&](auto cmd){op.record(cmd);});
+    }
     a.guards(); b.guards(); c.guards(); scratch.guards();
     expect(std::equal(original_a.begin(),original_a.end(),data(a)) &&
            std::equal(original_b.begin(),original_b.end(),data(b)),"input overwritten");
@@ -99,13 +108,18 @@ static void run(App& app, api::Context& ctx, api::Orientation layout, api::Input
     std::cout<<"PASS "<<info.kernel<<" split="<<info.split_tiles<<std::endl;
 }
 
+#ifdef TEST_WEBGPU
 int main() try {
     App app;
-#ifdef TEST_WEBGPU
     api::Context ctx({app.adapter,app.device,true,false,true});
     std::cout<<"WebGPU "<<std::hex<<ctx.capabilities().device_id<<std::dec<<std::endl;
 #else
+int main(int argc,char** argv) try {
+    const bool bda=argc==2 && std::string(argv[1])=="--bda";
+    App app(bda);
+    if(bda && !app.device_addresses){std::cout<<"SKIP bufferDeviceAddress unavailable\n";return 77;}
     auto attach=app.attach(); attach.enabled={};
+    attach.enabled.buffer_device_address=bda;
     api::Context ctx(attach);
     std::cout<<"Vulkan "<<std::hex<<app.properties.deviceID<<std::dec<<std::endl;
 #endif
@@ -140,6 +154,10 @@ int main() try {
     auto automatic=app.create_context();
 #else
     auto automatic=std::make_unique<api::Context>(app.attach());
+    if(app.device_addresses)for(auto o:{O::TN,O::NT}) {
+        run(app,*automatic,o,api::InputType::FP16,false,false);
+        run(app,*automatic,o,api::InputType::FP16,true,false,32,32,8192);
+    }
 #endif
     for(auto o:{O::TN,O::NT,O::NN,O::TT})run(app,*automatic,o,api::InputType::BF16,false,false);
     for(auto o:{O::NN,O::TT})run(app,*automatic,o,api::InputType::FP16,false,false);

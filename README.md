@@ -4,6 +4,8 @@ A prototype GEMM library with a shared C++17 selector and Vulkan and WebGPU
 backends. Vulkan applications can [retrieve precompiled SPIR-V](backends/vulkan/README.md#retrieve-a-precompiled-kernel)
 for a GEMM shape and manage their own pipelines. Both backends can also record
 Stream-K work using application-owned devices, buffers and command recording objects.
+Vulkan supports descriptor sets and a [buffer device address interface](backends/vulkan/README.md#buffer-device-addresses)
+with Magnitude's two-address push constants.
 The WebGPU backend also compiles directly from C++ to WebAssembly.
 
 The aim is to raise the floor with a small kernel set. Vendor and device-family

@@ -18,7 +18,8 @@ struct App {
     VkCommandPool pool{};VkCommandBuffer command{};VkFence fence{};
     VkPhysicalDeviceProperties properties{};VkPhysicalDeviceMemoryProperties memory{};
     vurigami::Capabilities caps;
-    App(){
+    bool device_addresses=false;
+    explicit App(bool request_addresses=false){
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};app.apiVersion=VK_API_VERSION_1_3;
         VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&app;
         uint32_t count=0;
@@ -35,9 +36,14 @@ struct App {
         std::vector<VkPhysicalDevice> devices(count);check(vkEnumeratePhysicalDevices(instance,&count,devices.data()));
         for(auto d:devices){
             auto candidate=vurigami::query(instance,d);
-            if(candidate.supported && candidate.matrix_size>caps.matrix_size){physical=d;caps=candidate;}
+            if(!candidate.supported)continue;
+            if(!physical || (request_addresses && candidate.buffer_device_address!=caps.buffer_device_address
+                    ? candidate.buffer_device_address : candidate.matrix_size>caps.matrix_size)){
+                physical=d;caps=candidate;
+            }
         }
         expect(physical,"no compatible Vulkan 1.2 compute device");
+        device_addresses=request_addresses && caps.buffer_device_address;
         vkGetPhysicalDeviceProperties(physical,&properties);vkGetPhysicalDeviceMemoryProperties(physical,&memory);
         vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,nullptr);std::vector<VkQueueFamilyProperties> families(count);
         vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,families.data());
@@ -47,16 +53,18 @@ struct App {
         VkPhysicalDeviceCooperativeMatrixFeaturesKHR cm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};cm.cooperativeMatrix=VK_TRUE;
         VkPhysicalDeviceSubgroupSizeControlFeatures subgroup{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};subgroup.pNext=&cm;subgroup.computeFullSubgroups=VK_TRUE;
         subgroup.subgroupSizeControl=caps.requires_subgroup_size_control;
-        VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};f12.pNext=&subgroup;f12.shaderFloat16=VK_TRUE;f12.vulkanMemoryModel=VK_TRUE;f12.vulkanMemoryModelDeviceScope=VK_TRUE;
+        VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        f12.bufferDeviceAddress=device_addresses;
         VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};f11.pNext=&f12;f11.storageBuffer16BitAccess=VK_TRUE;
         std::vector<const char*> extensions;
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;
         if(caps.matrix_size!=4){
+            f12.pNext=&subgroup;f12.shaderFloat16=VK_TRUE;f12.vulkanMemoryModel=VK_TRUE;f12.vulkanMemoryModelDeviceScope=VK_TRUE;
             di.pNext=&f11;
             extensions.push_back(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
             if(properties.apiVersion<VK_API_VERSION_1_3)extensions.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
-        }
+        }else if(device_addresses)di.pNext=&f12;
         check(vkEnumerateDeviceExtensionProperties(physical,nullptr,&count,nullptr));
         available.resize(count);
         check(vkEnumerateDeviceExtensionProperties(physical,nullptr,&count,available.data()));
@@ -73,6 +81,10 @@ struct App {
     vurigami::AttachInfo attach() const{
         vurigami::AttachInfo info{instance,physical,device,{}};
         if(caps.matrix_size!=4)info.enabled={true,true,true,true,true,true,caps.requires_subgroup_size_control};
+        if(device_addresses){
+            info.enabled.buffer_device_address=true;
+            info.addressing=vurigami::Addressing::device_address;
+        }
         return info;
     }
     void run(const std::function<void(VkCommandBuffer)>& record){
@@ -93,15 +105,27 @@ struct Buffer {
     Buffer(App& a,VkDeviceSize n):app(a),bytes(std::max<VkDeviceSize>(4,n)){
         offset=std::max<VkDeviceSize>(256,a.properties.limits.minStorageBufferOffsetAlignment);total=offset+bytes+256;
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};bi.size=total;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        if(a.device_addresses)bi.usage|=VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
         check(vkCreateBuffer(a.device,&bi,nullptr,&buffer));VkMemoryRequirements req;vkGetBufferMemoryRequirements(a.device,buffer,&req);
         uint32_t type=0;const auto flags=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
         while(type<a.memory.memoryTypeCount&&(!(req.memoryTypeBits&(1u<<type))||(a.memory.memoryTypes[type].propertyFlags&flags)!=flags))++type;
         expect(type<a.memory.memoryTypeCount,"example requires host-visible coherent storage buffers");
         VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};ai.allocationSize=req.size;ai.memoryTypeIndex=type;
+        VkMemoryAllocateFlagsInfo flagsInfo{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
+        flagsInfo.flags=VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+        if(a.device_addresses)ai.pNext=&flagsInfo;
         check(vkAllocateMemory(a.device,&ai,nullptr,&memory));check(vkBindBufferMemory(a.device,buffer,memory,0));
         void* mapped;check(vkMapMemory(a.device,memory,0,VK_WHOLE_SIZE,0,&mapped));data=static_cast<unsigned char*>(mapped);std::memset(data,0xa5,total);
     }
     vurigami::BufferView view() const{return {buffer,offset,bytes};}
+    VkDeviceAddress address() const {
+        expect(app.device_addresses,"bufferDeviceAddress disabled");
+        VkBufferDeviceAddressInfo info{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
+        info.buffer=buffer;
+        const auto base=vkGetBufferDeviceAddress(app.device,&info);
+        expect(base!=0,"buffer has no device address");
+        return base+offset;
+    }
     void guards()const {for(VkDeviceSize i=0;i<offset;++i)expect(data[i]==0xa5,"prefix overwritten");for(auto i=offset+bytes;i<total;++i)expect(data[i]==0xa5,"suffix overwritten");}
     ~Buffer(){if(data)vkUnmapMemory(app.device,memory);vkDestroyBuffer(app.device,buffer,nullptr);vkFreeMemory(app.device,memory,nullptr);}
 };

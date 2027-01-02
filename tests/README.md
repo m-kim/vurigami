@@ -44,6 +44,11 @@ Seven additional unit tests check hand-computed mathematical examples and the
 adapter's wire boundary. The original public empty-object contract test remains.
 The mock does not execute shaders or establish GPU synchronization correctness.
 
+`vurigami_kernel_selection` also checks both BDA matrix sizes, address validation,
+the 96-byte argument block, and descriptor-free command recording. With
+`VURIGAMI_GPU_TESTS=ON`, `vulkan_bda_formats` runs the numerical suite using
+GPU addresses and skips devices without `bufferDeviceAddress`.
+
 ## Port to another language
 
 Implement the [version 1 protocol](PROTOCOL.md) in an executable that reads one

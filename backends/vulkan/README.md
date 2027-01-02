@@ -114,6 +114,101 @@ borrows values from the dispatch, so obtain it after copying or moving the plan
 and retain the dispatch through pipeline creation. The [Vulkan execution
 backend](src/vulkan.cpp) implements these steps using the same selector.
 
+## Buffer device addresses
+
+`select_bda_kernel()` selects precompiled Vulkan shaders for a pipeline layout
+with **zero descriptor sets** and a 16-byte compute push constant range. It
+uses the same selection rules as `select_kernel()`, including cooperative
+8×8×8 and 16×16×16 kernels, portable and guarded tiles, and Stream-K reduction.
+The default descriptor API remains available on the same logical device.
+
+Check `caps.buffer_device_address` and enable `bufferDeviceAddress` when
+creating the Vulkan 1.2+ device. Use `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT`
+on each addressed buffer and `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT` on its
+memory allocation. Add each suballocation's byte offset to the result of
+`vkGetBufferDeviceAddress`. See the [Khronos guide](https://docs.vulkan.org/guide/latest/buffer_device_address.html)
+and [example allocation code](examples/support/vulkan_app.hpp).
+
+### Caller-owned pipelines
+
+The following example assumes a host-coherent mapped argument allocation.
+`argumentAddress` is its GPU address. `mappedArguments` points to the same
+bytes on the CPU.
+
+```cpp
+// enabled describes the features already enabled on the logical device.
+enabled.buffer_device_address = true;
+const auto plan = vurigami::select_bda_kernel(caps.with_enabled(enabled), {M, N, K});
+const auto args = plan.pack({A, B, C, workspace});
+std::memcpy(mappedArguments, &args, sizeof(args));
+
+// Create layout with plan.push_range. Use plan.gemm for the compute stage.
+const vurigami::BdaPushConstants push{argumentAddress, tablesAddress};
+push.validate();
+vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, gemmPipeline);
+vkCmdPushConstants(cmd, layout, plan.push_range.stageFlags, 0, sizeof(push), &push);
+vkCmdDispatch(cmd, plan.gemm.grid.x, 1, 1);
+if (plan.reduction) {
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
+                         1, &plan.reduction_barrier, 0, nullptr, 0, nullptr);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, reductionPipeline);
+    vkCmdDispatch(cmd, plan.reduction->grid.x, 1, 1);
+}
+```
+
+Use the returned specialization and subgroup requirements for each pipeline.
+The two dispatches share the same push constants. Pass `{0}` as the third
+selection argument to require a single dispatch without workspace.
+
+### Magnitude and Seismic memory layout
+
+`BdaPushConstants` contains two 64-bit addresses. At offset 0, `arguments`
+points to the 16-byte aligned, 96-byte `GemmArguments` block below.
+At offset 8, `tables` is the shared lookup table address. GEMM ignores
+that slot, so zero is valid. The shader uses a typed buffer reference
+and an opaque pair of 32-bit words with the same byte offsets. These
+shaders require neither `shaderInt64` nor `scalarBlockLayout`.
+
+| Byte offset | Size | Field |
+| --- | --- | --- |
+| 0, 8, 16 | 8 each | A, B, C addresses in public BLAS order |
+| 24 | 8 | Workspace address, zero when unused |
+| 32 | 8 | `scalar_results`, zero for GEMM |
+| 40 | 52 | `parameters[13]`, the existing internal shape and scheduling words |
+| 92 | 4 | Zero padding |
+
+`pack()` fills all fields, including the transposed internal dimensions. It
+checks address alignment, overflow and writable overlap. A and B can share
+read-only storage. Their addresses must be aligned to `plan.input_alignment()`
+(16 bytes for cooperative kernels, 4 for portable). C and workspace need
+4-byte alignment. The caller supplies live GPU ranges covering the byte
+extents in `plan.info`. Descriptor range limits do not apply to BDA. The
+32-bit element indexing and dispatch constraints still apply.
+
+Keep the argument block separate from writable ranges and unchanged until
+both dispatches finish. Use a separate block per in-flight operation.
+Make writes visible to compute shader reads, including any required host
+flushes or transfer dependencies. Vurigami cannot infer allocation sizes
+or inspect a GPU-resident block from its address.
+
+### Vurigami-managed pipelines
+
+```cpp
+attach.enabled.buffer_device_address = true;
+attach.addressing = vurigami::Addressing::device_address;
+vurigami::Context ctx(attach);
+auto plan = ctx.prepare({M, N, K});
+const auto args = plan.pack({A, B, C, workspace});
+std::memcpy(mappedArguments, &args, sizeof(args));
+plan.record(cmd, {argumentAddress, 0});
+```
+
+This context creates no descriptor layouts or pools. Recording validates
+the argument block address and handles any reduction. Retain the plan,
+device and referenced memory through completion. A separate default
+context can continue to use `plan.bind()` with buffer views.
+
 ## Let Vurigami record commands
 
 1. Call `vurigami::query(instance, physical_device)` before logical-device
