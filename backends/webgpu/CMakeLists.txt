@@ -1,7 +1,8 @@
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/portable.wgsl" PORTABLE_WGSL)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/edge.wgsl" EDGE_WGSL)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/gemm.wgsl" GEMM_WGSL)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reduce.wgsl" REDUCE_WGSL)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS shaders/portable.wgsl shaders/gemm.wgsl shaders/reduce.wgsl)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS shaders/portable.wgsl shaders/edge.wgsl shaders/gemm.wgsl shaders/reduce.wgsl)
 configure_file(src/shaders.hpp.in generated/shaders.hpp @ONLY)
 
 add_library(vurigami_webgpu STATIC src/webgpu.cpp src/shader_source.hpp)

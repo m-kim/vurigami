@@ -50,8 +50,9 @@ standalone Vurigami library uses KHR matrix operations throughout.
 The adapter accepts ordinary contiguous, non-batched, two-dimensional dense
 matmuls with FP16 weights, FP16 or FP32 activations, and FP32 output, when the
 attached family has a legal Vurigami plan. Tensor offsets must satisfy Vulkan
-storage-buffer alignment. Host-mapped/UMA tensors, quantized weights, shape tails,
-decode GEMVs and other unsupported operations retain the existing implementation.
+storage-buffer alignment. Shape tails and decode GEMVs can use guarded GEMM
+when each input buffer includes its final packed 32-bit word. Host-mapped/UMA
+tensors, quantized weights and unsupported operations retain the existing implementation.
 
 For FP32 activations, the adapter records llama.cpp's existing GPU FP32-to-FP16
 conversion into its preallocated activation scratch before Vurigami. This rounds
@@ -68,8 +69,8 @@ The library adds no per-GEMM submission or wait. Invocation descriptor allocatio
 currently occurs during graph recording in this adapter; stable applications can
 cache bindings separately to remove that allocation from repeated recording.
 
-`vurigami_ggml_graph_test` checks six graph cases three times each: direct dense
-and split Stream-K, both activation types, an unsupported tile shape, and decode.
+`vurigami_ggml_graph_test` checks six graph cases three times each, covering direct
+dense and split Stream-K, both activation types, a partial tile shape and decode.
 Each graph consumes GEMM output in a scale operation and checks NaN-poisoned
 results against a CPU reference. Converted activations are compared at FP16
 precision. The adapter preserves the native fallback shader catalog and its

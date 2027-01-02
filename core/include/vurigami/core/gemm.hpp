@@ -32,6 +32,9 @@ struct Problem {
     std::uint64_t a_elements() const { return std::uint64_t(trans_a() ? m : k)*lda; }
     std::uint64_t b_elements() const { return std::uint64_t(trans_b() ? k : n)*ldb; }
     std::uint64_t c_elements() const { return std::uint64_t(n)*ldc; }
+    // Inputs are addressed as pairs of 16-bit elements in a 32-bit storage word.
+    std::uint64_t a_bytes() const { return ((a_elements()+1)/2)*4; }
+    std::uint64_t b_bytes() const { return ((b_elements()+1)/2)*4; }
     bool fits_index() const {
         return a_elements() <= UINT32_MAX && b_elements() <= UINT32_MAX && c_elements() <= UINT32_MAX;
     }

@@ -46,9 +46,9 @@ int main(){try{
     run(backend,32,32,8192,GGML_TYPE_F16);
     run(backend,96,32,640,GGML_TYPE_F32);
     run(backend,32,32,8192,GGML_TYPE_F32);
-    // Unsupported tile dimensions and decode must still execute correctly.
+    // Partial tiles and decode can use guarded GEMM on eligible devices.
     run(backend,17,11,64,GGML_TYPE_F32);
     run(backend,64,1,128,GGML_TYPE_F32);
     ggml_backend_free(backend);
-    std::cout<<"PASS: real ggml Vulkan integration, dense/Stream-K/conversion/fallback/decode\n";
+    std::cout<<"PASS real ggml Vulkan integration, dense/Stream-K/conversion/tails/decode\n";
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";return 1;}}

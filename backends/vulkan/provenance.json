@@ -60,6 +60,14 @@
     "src/portable_spv.inc": {
       "source": "shaders/portable.comp",
       "binary_sha256": "d72823d02ead88db49a1e1d9e977216f591ba4bd1a3db39e0a7b7cf64141d662"
+    },
+    "shaders/edge.comp": {
+      "source": "Guarded portable GEMM for partial tiles and odd input strides",
+      "sha256": "bcb70729f5ce586515f3280e9a5501109085dd15cdbd5d762acdbc66142d7b97"
+    },
+    "src/edge_spv.inc": {
+      "source": "shaders/edge.comp",
+      "binary_sha256": "68c4617afc0a5964642b0d037f956dd1f269c75dfe42d799585c6861b2ab46b6"
     }
   },
   "source_path_manifest": "5d4c8c753e207a9f9112ee5935256442221b97ca:backends/vulkan/provenance.json"

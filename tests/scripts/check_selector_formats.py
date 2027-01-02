@@ -5,9 +5,8 @@ import subprocess
 import sys
 
 
-def check(executable):
+def check(executable, m, n, k):
     requests = []
-    m, n, k = 32, 64, 128
     for dtype in ("FP16", "BF16"):
         for layout in ("TN", "NT", "NN", "TT"):
             ta, tb = layout[0] == "T", layout[1] == "T"
@@ -50,4 +49,5 @@ if __name__ == "__main__":
     if not __debug__ or len(sys.argv)<2:
         raise SystemExit("Use unoptimized Python and supply an adapter executable")
     for path in sys.argv[1:]:
-        check(path)
+        check(path, 32, 64, 128)
+        check(path, 19, 7, 33)

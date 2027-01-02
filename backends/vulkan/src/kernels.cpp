@@ -1,8 +1,6 @@
 #include "kernels.hpp"
 #include <vurigami/core/layouts.hpp>
 #include <algorithm>
-#include <limits>
-#include <vector>
 
 namespace vurigami {
 using detail::require;
@@ -15,6 +13,9 @@ const uint32_t nt_code[]={
 };
 const uint32_t portable_code[]={
 #include "portable_spv.inc"
+};
+const uint32_t edge_code[]={
+#include "edge_spv.inc"
 };
 const uint32_t reduction_code[]={
 #include "reduce_spv.inc"
@@ -69,42 +70,36 @@ KernelPlan select_kernel(const Capabilities& caps,const Gemm& g,const PrepareOpt
     require(problem.valid_strides(),"invalid leading dimensions");
     if(!problem.fits_index())
         throw Error(Status::unsupported_operation,"operation exceeds 32-bit shader indexing");
-    const auto a=2*problem.a_elements(),b=2*problem.b_elements(),c=4*problem.c_elements();
+    const auto a=problem.a_bytes(),b=problem.b_bytes(),c=4*problem.c_elements();
     const bool tn=g.orientation==Orientation::TN;
     const auto& limits=caps.limits;
     const auto reduction_groups=uint32_t((uint64_t(g.m)*g.n+detail::reduction_threads-1)/detail::reduction_threads);
     const bool can_reduce=detail::supports_reduction(limits) && reduction_groups<=limits.maxComputeWorkGroupCount[0];
-    const vurigami_layouts::Plan* best=nullptr;
-    std::vector<vurigami_layouts::Plan> candidates;
-    bool portable=caps.matrix_size==4 || !vurigami_layouts::cooperative(g.orientation,g.input_type);
-    for(;;){
-        candidates=portable?vurigami_layouts::portable_plans(problem):vurigami_layouts::enumerate(problem);
-        double best_score=std::numeric_limits<double>::infinity();
-        for(auto& candidate:candidates){
-            if(portable)vurigami_layouts::portable_geometry(candidate.kernel);
+    const auto best=vurigami_layouts::select_plan(problem,caps.matrix_size!=4,false,options.warm_cache,
+        limits.maxComputeWorkGroupCount[0],[&](const vurigami_layouts::Plan& candidate){
             const auto& kernel=candidate.kernel;
-            if(!portable && caps.requires_subgroup_size_control && kernel.threads/32>caps.max_compute_workgroup_subgroups)continue;
-            if(candidate.split_tiles && !can_reduce)continue;
-            if(candidate.workspace>options.workspace_limit||candidate.workspace>limits.maxStorageBufferRange||candidate.groups>limits.maxComputeWorkGroupCount[0]||
-               kernel.shared>limits.maxComputeSharedMemorySize||kernel.threads>limits.maxComputeWorkGroupInvocations||kernel.threads>limits.maxComputeWorkGroupSize[0])continue;
-            double score=portable?vurigami_layouts::portable_score(candidate,options.warm_cache):vurigami_layouts::score(problem,candidate,options.warm_cache);
-            if(score<best_score || (score==best_score&&best&&candidate.id<best->id)){best=&candidate;best_score=score;}
-        }
-        if(best || portable)break;
-        // A usable matrix device may still lack a legal tile for this GEMM.
-        portable=true;
-    }
+            if(!kernel.portable() && caps.requires_subgroup_size_control &&
+               kernel.threads/32>caps.max_compute_workgroup_subgroups)return false;
+            if(candidate.split_tiles && !can_reduce)return false;
+            if(candidate.workspace>options.workspace_limit || candidate.workspace>limits.maxStorageBufferRange)return false;
+            return kernel.shared<=limits.maxComputeSharedMemorySize &&
+                   kernel.threads<=limits.maxComputeWorkGroupInvocations &&
+                   kernel.threads<=limits.maxComputeWorkGroupSize[0];
+        });
     if(a>limits.maxStorageBufferRange||b>limits.maxStorageBufferRange||c>limits.maxStorageBufferRange||!best)
         throw Error(Status::unsupported_operation,"no legal kernel within shape, descriptor and workspace limits");
 
     const auto& k=best->kernel;
+    const bool portable=k.portable();
     KernelPlan result;
     result.info={k.id,portable?"portable-vulkan":caps.family,k.tm,k.tn,k.depth_u,
                  best->groups,best->split_tiles,best->workspace,a,b,c,
                  portable || !tn || caps.extrapolated_profile,portable?4u:caps.matrix_size};
     result.storage_alignment=std::max<VkDeviceSize>(1,limits.minStorageBufferOffsetAlignment);
     auto& dispatch=result.gemm;
-    if(portable){
+    if(k.guarded()){
+        dispatch={edge_code,sizeof(edge_code)};
+    }else if(portable){
         dispatch={portable_code,sizeof(portable_code)};
     }else{
         dispatch=tn?KernelDispatch{tn_code,sizeof(tn_code)}:KernelDispatch{nt_code,sizeof(nt_code)};

@@ -34,10 +34,16 @@ strides are measured in elements.
 | TN | q + i lda | q + j ldb | K, K | M lda, N ldb |
 | TT | q + i lda | j + q ldb | K, N | M lda, K ldb |
 
-Each input element takes two bytes. C uses `i + j * ldc` and needs
-`4 * N * ldc` bytes including final padding. The portable path needs M, N
-and K divisible by 16, input strides divisible by 8, and ldc at least M.
-Device limits and 32-bit indexing also apply. NN and TT read their physical
+M, N and K must be positive. Any leading dimensions at least as large as the
+minimums above are valid, including odd strides. C uses `i + j * ldc`, with
+`ldc >= M`, and needs `4 * N * ldc` bytes including final padding.
+Device limits and 32-bit indexing also apply.
+
+Each input element takes two bytes. The shaders read packed 32-bit words.
+Round the total byte size of each input up to a multiple of four. For example,
+an input of 627 elements needs 1,256 bytes. The final two bytes are ignored.
+Use `Problem::a_bytes()` and `b_bytes()` or the selected plan's byte extents.
+There is no rounding between columns. NN and TT read their physical
 layouts directly. No transposition buffer is necessary. For BF16, each
 16-bit payload becomes the upper half of a float in the shader. This
 preserves the BF16 exponent range without a native matrix extension.
@@ -52,12 +58,19 @@ for (const auto& plan : enumerate(p)) {
 }
 ```
 
-`kernels(orientation,input_type)` and `enumerate(problem)` use the nine portable
-geometries for every BF16, NN and TT request. The cost model estimates work,
-traffic and split reductions. It has no per-layout calibration. FP16 TN and
-NT use the original matrix catalogue by default. For a device without matrix
-support, the backends request `portable_plans` explicitly and derive thread
-and shared memory counts using `portable_geometry`.
+`kernels(orientation,input_type)` lists the aligned catalogue. `enumerate(problem)`
+returns plans for the first compatible family. FP16 TN and NT try cooperative
+tiles first. All formats can use the nine aligned portable geometries when
+M, N and K are divisible by 16 and both input strides are divisible by eight.
+The backends use `select_plan` to apply device and workspace limits before
+choosing the lowest-cost plan within a family.
+
+When no aligned plan fits, the selector ranks guarded 4×4 kernels, including
+narrow tiles for M=1 or N=1. The model rounds up the tile grid and K steps,
+charging for unused lanes and work in partial tiles. The shader zero-fills
+out-of-range loads, writes only valid C elements and needs no workspace.
+When the grid exceeds the dispatch limit, each workgroup walks additional
+tiles at a stride of `plan.groups`. The portable cost model is a heuristic.
 
 For execution with a Vulkan context use
 `ctx.prepare(vurigami::Gemm{192,32,576,200,592,199,vurigami::Orientation::NN,vurigami::InputType::BF16})`.

@@ -161,7 +161,7 @@
       }
     },
     {
-      "name": "TN/unsupported/tail-m",
+      "name": "TN/edge/tail-m",
       "request": {
         "op": "plan",
         "problem": {
@@ -172,11 +172,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "TN/unsupported/tail-n",
+      "name": "TN/edge/tail-n",
       "request": {
         "op": "plan",
         "problem": {
@@ -187,11 +193,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "TN/unsupported/tail-k",
+      "name": "TN/edge/tail-k",
       "request": {
         "op": "plan",
         "problem": {
@@ -202,11 +214,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "TN/unsupported/tiny",
+      "name": "TN/edge/tiny",
       "request": {
         "op": "plan",
         "problem": {
@@ -217,11 +235,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "TN/unsupported/decode",
+      "name": "TN/edge/decode",
       "request": {
         "op": "plan",
         "problem": {
@@ -232,11 +256,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "TN/unsupported/vector-a",
+      "name": "TN/edge/vector-a",
       "request": {
         "op": "plan",
         "problem": {
@@ -248,11 +278,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "TN/unsupported/vector-b",
+      "name": "TN/edge/vector-b",
       "request": {
         "op": "plan",
         "problem": {
@@ -264,8 +300,14 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
       "name": "TN/unsupported/overflow",
@@ -1285,7 +1327,7 @@
       }
     },
     {
-      "name": "NT/unsupported/tail-m",
+      "name": "NT/edge/tail-m",
       "request": {
         "op": "plan",
         "problem": {
@@ -1296,11 +1338,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "NT/unsupported/tail-n",
+      "name": "NT/edge/tail-n",
       "request": {
         "op": "plan",
         "problem": {
@@ -1311,11 +1359,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "NT/unsupported/tail-k",
+      "name": "NT/edge/tail-k",
       "request": {
         "op": "plan",
         "problem": {
@@ -1326,11 +1380,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "NT/unsupported/tiny",
+      "name": "NT/edge/tiny",
       "request": {
         "op": "plan",
         "problem": {
@@ -1341,11 +1401,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "NT/unsupported/decode",
+      "name": "NT/edge/decode",
       "request": {
         "op": "plan",
         "problem": {
@@ -1356,11 +1422,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "NT/unsupported/vector-a",
+      "name": "NT/edge/vector-a",
       "request": {
         "op": "plan",
         "problem": {
@@ -1372,11 +1444,17 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
-      "name": "NT/unsupported/vector-b",
+      "name": "NT/edge/vector-b",
       "request": {
         "op": "plan",
         "problem": {
@@ -1388,8 +1466,14 @@
         }
       },
       "expect": {
-        "status": "unsupported_operation"
-      }
+        "status": "ok",
+        "result": {
+          "split_tiles": 0,
+          "workspace_bytes": 0,
+          "depth_u": 16
+        }
+      },
+      "property": "edge"
     },
     {
       "name": "NT/unsupported/overflow",

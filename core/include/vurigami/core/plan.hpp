@@ -8,13 +8,19 @@
 // Existing row-major backends compute the transposed output with A/B reversed.
 namespace vurigami_layouts {
 
-struct Kernel {std::string id,backend_id;unsigned tm,tn,depth_u,wm,wn,threads,shared;};
+struct Kernel {
+    std::string id,backend_id;
+    unsigned tm,tn,depth_u,wm,wn,threads,shared;
+    bool guarded() const { return backend_id=="edge"; }
+    bool portable() const { return guarded() || backend_id=="portable"; }
+};
 struct Plan {
     Kernel kernel;
     std::string id,backend_id;
     unsigned tiles,iterations,groups,slots,split_tiles,partial_segments;
     std::uint64_t workspace;
-    std::variant<vurigami_sk::Plan,vurigami_nt::Plan> backend;
+    // Guarded whole tiles do not have a Stream-K partition.
+    std::variant<vurigami_sk::Plan,vurigami_nt::Plan,std::monostate> backend;
 };
 
 inline Kernel view(const vurigami_sk::Kernel& k,Orientation o){

@@ -58,10 +58,10 @@ Json gemm(App& app,ShaderHarness& harness,const Json& request){
         expect(vurigami_layouts::cooperative(g.orientation,g.input_type),"portable formats require use_selector");
     }
     auto scratch=selected?selected->info().workspace_bytes:request.at("plan").at("workspace_bytes").u64();
-    Buffer a(app,2*shape.a_elements()),b(app,2*shape.b_elements()),c(app,4*shape.c_elements()),workspace(app,scratch);
+    Buffer a(app,shape.a_bytes()),b(app,shape.b_bytes()),c(app,4*shape.c_elements()),workspace(app,scratch);
     const auto& av=request.at(bf?"a_bf16_bits":"a_f16_bits").array();
     const auto& bv=request.at(bf?"b_bf16_bits":"b_f16_bits").array();
-    expect(av.size()*2==a.bytes&&bv.size()*2==b.bytes,"input extent mismatch");
+    expect(av.size()==shape.a_elements()&&bv.size()==shape.b_elements(),"input extent mismatch");
     auto* ap=reinterpret_cast<uint16_t*>(a.data+a.offset);auto* bp=reinterpret_cast<uint16_t*>(b.data+b.offset);
     for(size_t i=0;i<av.size();++i)ap[i]=uint16_t(av[i].u32());for(size_t i=0;i<bv.size();++i)bp[i]=uint16_t(bv[i].u32());
     std::vector<unsigned char> a_before(a.data,a.data+a.total),b_before(b.data,b.data+b.total);

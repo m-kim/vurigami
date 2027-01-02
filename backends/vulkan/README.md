@@ -13,10 +13,13 @@ macrotiles per orientation. Only the 16×16×16 TN profile on NVIDIA
 NT use extrapolated rankings, flagged by `PlanInfo::extrapolated_profile`.
 
 The portable Vulkan 1.2 compute path uses packed FP16 or BF16 inputs, FP32 vectors
-and a 4×4 output block per invocation. It shares WebGPU's nine tile geometries
-per orientation, 16-wide K steps and Stream-K scheduling. It needs no optional
+and a 4×4 output block per invocation. It shares WebGPU's nine aligned tile
+geometries, 16-wide K steps and Stream-K scheduling. It needs no optional
 matrix, subgroup or FP16 features. It runs when hardware support or enabled
 features are missing, when no cooperative tile fits, and for all BF16, NN and TT requests.
+If no aligned tile fits, `select_kernel()` returns a precompiled guarded SPIR-V
+kernel. It handles partial M, N and K tiles in a single dispatch with no
+workspace. For example, `select_kernel(caps, {1, 4097, 513})` uses this path.
 The query reports the preferred device path. Check `plan.info().matrix_size`
 for the actual selection (4, 8 or 16). A 4 indicates the software tile size.
 
@@ -183,10 +186,13 @@ command buffers require the application's normal external synchronization.
 * `C = op(A) * op(B)` with FP16 or BF16 inputs and FP32 accumulation/output.
 * NN, NT, TN and TT use [column-major element strides](../../core/README.md#matrix-formats).
   The default is FP16 TN. Set `Gemm::input_type` to `InputType::BF16` for BF16.
-* Full aligned tiles only. Shape tails, decode GEMVs, quantized operands,
-  batching, arbitrary alpha/beta and epilogues are outside this operation.
-* Stream-K is the scheduler for all plans. Whole-tile scheduling can yield zero
-  partials/workspace. A workspace budget of zero selects from those legal plans.
+* Any positive M, N and K, including GEMV and odd leading dimensions.
+  Allocate the reported `a_bytes` and `b_bytes` to include the final packed
+  word when an input has an odd element count. No per-column padding is needed.
+* A zero workspace budget selects whole tiles. Aligned problems can also
+  use Stream-K reductions when workspace is available.
+* Quantized operands, batching, arbitrary alpha/beta and epilogues are
+  outside this operation.
 * Tensor indexing is bounded to 32-bit shader limits; descriptors are additionally
   bounded by the attached device's `maxStorageBufferRange`. Large tensors may
   require application-level decomposition beyond this prototype.
@@ -201,7 +207,8 @@ buffer descriptions and Vulkan failures have distinct status values.
 integration with a pinned llama.cpp checkout. It uses the actual
 Vulkan graph backend and caller-owned tensor buffers. FP32 activations use its
 existing GPU conversion shader before the FP16 GEMM; weights stay in place.
-Unsupported shapes, quantized operations and decode retain the existing paths.
+Eligible shape tails and decode products use guarded GEMM. Quantized operations
+and tensors outside the adapter's limits retain the existing paths.
 The first integration keeps llama.cpp's existing fallback shader catalog.
 
 Run `build/release/backends/vulkan/examples/vurigami_vulkan_example` explicitly on the supported GPU. It

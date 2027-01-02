@@ -17,10 +17,19 @@ def catalog():
                                         wave_m=wm,wave_n=wn,threads=32*wm*wn,shared_bytes=shared))
     return out
 
+def enumeration_catalog():
+    out=catalog()
+    for o in ['TN','NT']:
+        for m in [16,32,64]:
+            for n in [16,32,64]:
+                out.append(dict(id=f'portable_{o}_m{m}n{n}k16_w1x1',m=m,n=n,depth_u=16,
+                                wave_m=1,wave_n=1,threads=m*n//16,shared_bytes=(m+n)*64))
+    return out
+
 def extents(problem):
     m,n,k=(problem[x] for x in ['m','n','k']);tn=problem.get('orientation','TN')=='TN'
     lda=problem.get('lda',k if tn else m);ldb=problem.get('ldb',k if tn else n);ldc=problem.get('ldc',m)
-    return dict(a_bytes=2*(m if tn else k)*lda,b_bytes=2*(n if tn else k)*ldb,c_bytes=4*n*ldc)
+    return dict(a_bytes=4*(((m if tn else k)*lda+1)//2),b_bytes=4*(((n if tn else k)*ldb+1)//2),c_bytes=4*n*ldc)
 
 def fragments(tiles,iterations,groups):
     """Intersect each worker's half-open interval with tiles; never copy shader fixup formulas."""

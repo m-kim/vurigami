@@ -59,7 +59,17 @@ static void check_selection(uint32_t size) {
     expect(!direct.reduction && !direct.info.workspace_bytes,"zero workspace must give direct stores");
     expect_failure({}, {32,32,8192},Status::unsupported_device);
     expect_failure(caps,{32,32,8192,0,8192,32},Status::invalid_argument);
-    expect_failure(caps,{31,32,8192},Status::unsupported_operation);
+    const auto tail=select_kernel(caps,{31,33,65},{0});
+    expect(tail.info.matrix_size==4 && !tail.reduction && !tail.info.workspace_bytes &&
+           tail.info.a_bytes==4032 && tail.info.b_bytes==4292 && tail.info.c_bytes==4092,
+           "wrong guarded plan or final packed word");
+    expect(tail.gemm.spirv!=tn.gemm.spirv && !tail.required_features.cooperative_matrix,
+           "edge kernel must work without matrix features");
+    auto limited=caps;
+    limited.limits.maxComputeWorkGroupCount[0]=2;
+    const auto large=select_kernel(limited,{8193,8193,7});
+    expect(large.gemm.grid.x==2 && large.info.groups==2 && large.push_constants[11]==2,
+           "guarded grid must fit the device dispatch limit");
     auto small=caps;
     small.limits.maxComputeWorkGroupInvocations=128;
     expect(!select_kernel(small,{32,32,8192}).reduction,"reduction exceeds device limits");
@@ -67,6 +77,7 @@ static void check_selection(uint32_t size) {
     expect_failure(small,{32,32,8192},Status::unsupported_operation);
     const auto portable_caps=caps.with_enabled({});
     const auto portable=select_kernel(portable_caps,{192,32,576});
+    expect(tail.gemm.spirv!=portable.gemm.spirv,"tail and full tiles shared a shader");
     const auto transposed=select_kernel(portable_caps,Gemm::packed(192,32,576,Orientation::NT));
     expect(portable.info.matrix_size==4 && !portable.gemm.stage_flags &&
            !portable.required_features.cooperative_matrix,"disabled features were used");
@@ -88,6 +99,9 @@ static void check_selection(uint32_t size) {
             const auto plan=select_kernel((bf16 || f.code>=2)?caps:portable_caps,g);
             expect(plan.gemm.spirv==portable.gemm.spirv && plan.info.matrix_size==4 &&
                    plan.gemm.specialization[7]==f.code+(bf16?4u:0u),"wrong portable input format");
+            const auto odd=select_kernel(caps,Gemm::packed(19,7,33,f.layout,type));
+            expect(odd.gemm.spirv==tail.gemm.spirv && odd.gemm.specialization[7]==f.code+(bf16?4u:0u),
+                   "wrong edge input format");
         }
     }
     const auto& info=portable.info;

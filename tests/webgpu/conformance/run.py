@@ -43,10 +43,14 @@ def verify(case,response):
     result=response['result'];kind=case.get('property')
     if kind=='enumeration':
         assert len(result)<=128 and len({p['id'] for p in result})==len(result)
-        catalog={p['id']:p for p in spec.catalog()}
+        catalog={p['id']:p for p in spec.enumeration_catalog()}
         for p in result:
             assert p['kernel']==catalog[p['kernel']['id']]
             spec.check_plan(request['problem'],p)
+    elif kind=='edge':
+        subset(spec.extents(request['problem']),result)
+        assert result['kernel'].startswith('portable_edge_'+request['problem']['orientation']+'_')
+        assert result['groups']>0
     elif kind=='partition' and result['legal']:spec.check_plan(request['problem'],result['plan'])
     elif kind in ['selection','record']:
         p=result['plan'] if kind=='record' else result

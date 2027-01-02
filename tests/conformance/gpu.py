@@ -99,11 +99,13 @@ def main():
     with log.open('w') as stderr:
         process=subprocess.Popen([args.adapter],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         try:
-            portable=False
-            if args.vulkan:
-                process.stdin.write(json.dumps(dict(protocol=1,id='caps',op='capabilities'))+'\n')
-                process.stdin.flush()
-                portable=json.loads(process.stdout.readline())['result']['matrix_size']==4
+            process.stdin.write(json.dumps(dict(protocol=1,id='caps',op='capabilities'))+'\n')
+            process.stdin.flush()
+            caps=json.loads(process.stdout.readline())
+            assert caps['status']=='ok',caps
+            size=caps['result']['matrix_size']
+            assert size in (8,16,4 if args.vulkan else 0),caps
+            portable=size in (0,4)
             for request,expected in requests(portable):
                 timer=threading.Timer(180,process.kill);timer.start()
                 try:

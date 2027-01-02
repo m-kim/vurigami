@@ -31,6 +31,10 @@ static bool ggml_vk_vurigami_mul_mat(ggml_backend_vk_context* ctx,vk_context& su
     }
     auto& plan=found->second;const auto& info=plan.info();
     const bool convert=b->type==GGML_TYPE_F32;
+    // An odd count of packed halves needs one more half at the buffer end.
+    // Converted activations have their own scratch sized from the plan.
+    if(info.a_bytes>ac->dev_buffer->size-ao ||
+       (!convert && info.b_bytes>bc->dev_buffer->size-bo))return false;
     vk_pipeline conversion;
     if(convert)conversion=ggml_vk_get_cpy_pipeline(ctx,b,nullptr,GGML_TYPE_F16);
     if(dryrun){

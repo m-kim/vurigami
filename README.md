@@ -16,6 +16,10 @@ per orientation. Vulkan and WebGPU prefer 16×16×16 or 8×8×8 subgroup matrice
 and share a portable 4×4 tile selector for devices without matrix features.
 Both support column-major NN, NT, TN and TT with FP16 or BF16 inputs and
 FP32 accumulation and output. All BF16, NN and TT cases use the portable path.
+Any positive M, N and K can be selected within indexing and device limits,
+including single-token decode and odd input strides. Aligned problems retain
+the existing fast paths. A guarded portable kernel handles partial tiles in
+one dispatch without scratch space or caller-side matrix padding.
 See the [layout and storage contract](core/README.md#matrix-formats). See [Vulkan selection and limits](backends/vulkan/README.md)
 and [WebGPU selection and limits](backends/webgpu/README.md).
 

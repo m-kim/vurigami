@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+// Guarded whole tiles. Internal A/B are public B/A, with the output transposed.
+#version 450
+layout(constant_id=0) const uint TM=16;
+layout(constant_id=1) const uint TN=16;
+layout(local_size_x_id=6) in;
+layout(constant_id=7) const uint INPUT_FORMAT=0;
+const uint ORIENTATION=INPUT_FORMAT & 3u;
+const bool ROWS_FIRST=ORIENTATION==1u || ORIENTATION==3u;
+const bool COLS_FIRST=ORIENTATION==1u || ORIENTATION==2u;
+layout(push_constant) uniform Shape {
+    uint M,N,K,lda,ldb,ldc,tm,tn,tk,mode,parts,groups,slots;
+} p;
+layout(set=0,binding=0,std430) readonly buffer A {uint a[];};
+layout(set=0,binding=1,std430) readonly buffer B {uint b[];};
+layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
+shared float sa[TM*16];
+shared float sb[TN*16];
+
+float element(uint word,uint index){
+    if((INPUT_FORMAT & 4u)==0u)return unpackHalf2x16(word)[index & 1u];
+    return uintBitsToFloat((index & 1u)==0u ? word<<16 : word & 0xffff0000u);
+}
+
+void main(){
+    uint lane=gl_LocalInvocationIndex;
+    uint row=lane/(TN/4)*4,col=lane%(TN/4)*4;
+    uint cols=(p.N-1)/TN+1,tiles=((p.M-1)/TM+1)*cols;
+    uint steps=(p.K-1)/16+1;
+    for(uint tile=gl_WorkGroupID.x;tile<tiles;tile+=p.groups){
+        uint bm=tile/cols*TM,bn=tile%cols*TN;
+        vec4 acc[4];
+        for(uint r=0;r<4;r++)acc[r]=vec4(0.0);
+        for(uint step=0;step<steps;step++){
+            barrier();
+            for(uint i=lane;i<TM*16;i+=gl_WorkGroupSize.x){
+                uint x=ROWS_FIRST?i%TM:i/16, q=ROWS_FIRST?i/TM:i%16;
+                uint m=bm+x,k=step*16+q;
+                float v=0.0;
+                if(m<p.M && k<p.K){
+                    uint at=ROWS_FIRST?k*p.lda+m:m*p.lda+k;
+                    v=element(a[at/2],at);
+                }
+                sa[q*TM+x]=v;
+            }
+            for(uint i=lane;i<TN*16;i+=gl_WorkGroupSize.x){
+                uint x=COLS_FIRST?i%TN:i/16, q=COLS_FIRST?i/TN:i%16;
+                uint n=bn+x,k=step*16+q;
+                float v=0.0;
+                if(n<p.N && k<p.K){
+                    uint at=COLS_FIRST?k*p.ldb+n:n*p.ldb+k;
+                    v=element(b[at/2],at);
+                }
+                sb[q*TN+x]=v;
+            }
+            barrier();
+            for(uint q=0;q<16;q++){
+                uint j=q*TN+col;
+                vec4 v=vec4(sb[j],sb[j+1],sb[j+2],sb[j+3]);
+                for(uint r=0;r<4;r++)acc[r]+=sa[q*TM+row+r]*v;
+            }
+        }
+        for(uint r=0;r<4;r++)for(uint x=0;x<4;x++){
+            uint m=bm+row+r,n=bn+col+x;
+            if(m<p.M && n<p.N)c[m*p.ldc+n]=acc[r][x];
+        }
+        if(tiles-tile<=p.groups)break;
+    }
+}

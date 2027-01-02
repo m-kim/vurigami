@@ -61,8 +61,8 @@ cmake --build --preset webgpu-gpu -j 4
 VURIGAMI_ALLOW_NVIDIA_F16_WORKAROUND=1 ctest --preset webgpu-gpu
 ```
 
-The override is needed on the recorded driver, not a universal requirement.
-Missing features are unsupported, not a substitute scalar/BF16 computation.
+The override is specific to the recorded driver. The native GPU runner queries
+the active device to choose the cooperative or portable shader catalogue.
 NaN/infinity behavior in WGSL is not a portable guarantee even when observed to
 match on this device. Finite tolerance and permitted subnormal flushing remain in
 `fixtures/numerics-v1.json`. These are correctness tests, not speed gates.

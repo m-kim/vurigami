@@ -10,8 +10,18 @@ enum class Status { unsupported_device, unsupported_operation, invalid_argument,
 class Error : public std::runtime_error { public: Status status; Error(Status s,const std::string& m):std::runtime_error(m),status(s){} };
 using vurigami_layouts::Orientation;
 using vurigami_layouts::InputType;
-struct Gemm { uint32_t m=0,n=0,k=0,lda=0,ldb=0,ldc=0; Orientation orientation=Orientation::TN;
-    InputType input_type=InputType::FP16; };
+struct Gemm {
+    // Gemm{m,n,k} describes packed TN. Strides are in elements.
+    uint32_t m=0, n=0, k=0, lda=k, ldb=k, ldc=m;
+    Orientation orientation=Orientation::TN;
+    InputType input_type=InputType::FP16;
+    static Gemm packed(uint32_t m,uint32_t n,uint32_t k,Orientation orientation=Orientation::TN,
+                       InputType input_type=InputType::FP16) {
+        const bool trans_a=orientation==Orientation::TN || orientation==Orientation::TT;
+        const bool trans_b=orientation==Orientation::NT || orientation==Orientation::TT;
+        return {m,n,k,trans_a?k:m,trans_b?n:k,m,orientation,input_type};
+    }
+};
 struct BufferView { WGPUBuffer buffer=nullptr; uint64_t offset=0,bytes=0; };
 struct Bindings { BufferView a,b,c,workspace; };
 struct Capabilities {
@@ -38,6 +48,7 @@ struct PrepareOptions {
     // On portable devices use independent whole tiles without shared memory.
     bool portable_direct=false;
 };
+// a_bytes and b_bytes include the last full 32-bit word for odd input sizes.
 struct PlanInfo { std::string kernel,family; uint32_t tile_m=0,tile_n=0,depth_u=0,groups=0,split_tiles=0; uint64_t workspace_bytes=0,a_bytes=0,b_bytes=0,c_bytes=0; bool extrapolated_profile=false; };
 namespace detail { struct Context; struct Plan; struct Invocation; struct Access; }
 class Invocation {

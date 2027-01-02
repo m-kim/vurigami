@@ -42,10 +42,13 @@ All are **column-major BLAS public axes**, not internal shader row-major axes:
 | TN | q + row*lda | q + col*ldb | row + col*ldc | k, k, m |
 | NT | row + q*lda | col + q*ldb | row + col*ldc | m, n, m |
 
-Inputs are FP16; accumulation/output are FP32; alpha=1, beta=0. Padded strides
-are expressed in elements. The current API requires the complete physical
-leading-dimension rectangle, including trailing padding in the final column:
-TN A=2*M*lda, B=2*N*ldb; NT A=2*K*lda, B=2*K*ldb; C=4*N*ldc bytes.
+Inputs are FP16 with FP32 accumulation/output, alpha=1 and beta=0. Padded
+strides are expressed in elements. Plan byte extents cover the complete
+physical rectangle, including trailing padding in the final column.
+TN uses M*lda and N*ldb input elements. NT uses K*lda and K*ldb.
+Round each input up to a complete 32-bit word, or `4 * ceil(elements / 2)`
+bytes. JSON input arrays contain only the physical elements. C uses
+`4 * N * ldc` bytes.
 
 | op | Inputs beyond the envelope | Result |
 |---|---|---|

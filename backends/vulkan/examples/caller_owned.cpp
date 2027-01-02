@@ -46,13 +46,14 @@ int main(){try{
     expect(portable.prepare({32,32,64,64,64,32}).info().matrix_size==4,"missing portable fallback");
     vurigami::Context context(app.attach());
     rejects([&]{context.prepare({0,32,64,64,64,32});},vurigami::Status::invalid_argument);
-    rejects([&]{context.prepare({1,1,1,1,1,1});},vurigami::Status::unsupported_operation);
     rejects([&]{context.prepare({64,32,128,1,128,64});},vurigami::Status::invalid_argument);
     rejects([&]{context.prepare({UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX});},vurigami::Status::unsupported_operation);
     rejects([&]{vurigami::Plan{}.info();},vurigami::Status::invalid_argument);
     rejects([&]{vurigami::Invocation{}.record(app.command);},vurigami::Status::invalid_argument);
     unsigned split_count=0,cases=0;
     for(auto o:{vurigami::Orientation::TN,vurigami::Orientation::NT}){
+        test(app,context,o,1,1,1,false,true,split_count);++cases;
+        test(app,context,o,193,33,577,true,true,split_count);++cases;
         for(bool padded:{false,true})for(bool direct:{false,true}){
             test(app,context,o,96,32,640,padded,direct,split_count);++cases;
         }

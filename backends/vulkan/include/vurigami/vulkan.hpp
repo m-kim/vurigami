@@ -67,6 +67,7 @@ struct PrepareOptions {
 struct PlanInfo {
     std::string kernel, family;
     uint32_t tile_m=0, tile_n=0, depth_u=0, groups=0, split_tiles=0;
+    // a_bytes and b_bytes include the last full 32-bit word for odd input sizes.
     VkDeviceSize workspace_bytes=0, a_bytes=0, b_bytes=0, c_bytes=0;
     bool extrapolated_profile=false;
     uint32_t matrix_size=0;

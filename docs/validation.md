@@ -29,11 +29,14 @@ produced Vulkan validation errors with the recorded driver/toolchain. Both final
 model runs used the KHR path. The library requires callers to enable and declare
 `computeFullSubgroups` and requests full subgroups for its matrix pipelines.
 
-The numerical contract is currently FP16 inputs, FP32 accumulation/output,
-alpha=1 and beta=0. Tail tiles, GEMV/decode, BF16, quantized loaders, batching and
-fused epilogues remain outside library coverage. Unsupported cases can use an
-application's existing implementation. TN selection retains the experimental
-coefficients; NT reuses those coefficients as an unfitted extrapolation.
+The original checks above used FP16 inputs and FP32 accumulation/output,
+with alpha=1 and beta=0. The current [numerical contract](../core/README.md#matrix-formats)
+also covers BF16, partial tiles and GEMV/decode. Both GPU backends run
+`tests/formats.cpp` against a CPU reference across all four layouts, including
+odd strides, single-row and single-column products and a large tile grid.
+Quantized loaders, batching and fused epilogues remain outside library coverage.
+TN selection retains the experimental coefficients. NT reuses those coefficients
+as an unfitted extrapolation.
 
 The source commit includes the runnable example and graph tests. Large local
 experiment logs, frozen datasets, downloaded dependencies and checkpoints are

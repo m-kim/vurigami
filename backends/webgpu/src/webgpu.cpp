@@ -123,7 +123,7 @@ struct Context {
         std::string id=kernel?kernel->id:"reduce",source;
         if(kernel && !matrix){
             source="const TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+
-                   "u;const INPUT_FORMAT:u32="+std::to_string(problem.portable_format())+"u;\n"+portable_wgsl;
+                   "u;const INPUT_FORMAT:u32="+std::to_string(problem.portable_format())+"u;\n"+(kernel->guarded()?edge_wgsl:portable_wgsl);
         }else if(kernel){
             source="enable f16;enable chromium_experimental_subgroup_matrix;\nconst TM:u32="+std::to_string(kernel->tn)+"u;const TN:u32="+std::to_string(kernel->tm)+"u;const TK:u32="+std::to_string(kernel->depth_u)+"u;const WM:u32="+std::to_string(kernel->wn)+"u;const WN:u32="+std::to_string(kernel->wm)+"u;const THREADS:u32="+std::to_string(kernel->threads)+"u;const TRANSPOSE:bool="+(tn?"false;\n":"true;\n")+gemm_wgsl;
             if(caps.requires_subgroup_size_control){
@@ -173,12 +173,12 @@ Context::Context(const AttachInfo& attach):impl_(std::make_shared<detail::Contex
 }
 Plan detail::Access::prepare_exact(const vurigami::webgpu::Context& owner,const Gemm& g,const vurigami_layouts::Plan& choice,bool direct){
     require(owner.impl_!=nullptr,"empty context");auto problem=validate(g);auto ctx=owner.impl_;const auto& l=ctx->limits;auto k=choice.kernel;
-    const bool matrix=ctx->caps.subgroup_matrix && vurigami_layouts::cooperative(g.orientation,g.input_type);
-    if(direct)require(!matrix && choice.groups==choice.tiles,"direct requires whole portable tiles");
-    if(!matrix)portable_geometry(k,direct);
+    const bool matrix=!k.portable();
+    require(!matrix || ctx->caps.subgroup_matrix,"subgroup matrices are unavailable");
+    if(direct)require(!matrix && !choice.split_tiles,"direct requires whole portable tiles");
     if(matrix && ctx->caps.matrix_size==8)k.id="matrix8_"+k.id;
     const bool tn=g.orientation==Orientation::TN;
-    const auto a=2*problem.a_elements(),b=2*problem.b_elements(),c=4*problem.c_elements();
+    const auto a=problem.a_bytes(),b=problem.b_bytes(),c=4*problem.c_elements();
     if(a>l.maxStorageBufferBindingSize||b>l.maxStorageBufferBindingSize||c>l.maxStorageBufferBindingSize||choice.workspace>l.maxStorageBufferBindingSize||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||choice.groups>l.maxComputeWorkgroupsPerDimension||(choice.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))
         throw Error(Status::unsupported_operation,"no legal kernel within enabled WebGPU limits");
     auto p=std::make_shared<detail::Plan>();p->context=ctx;p->problem=g;p->selection=choice;
@@ -192,20 +192,17 @@ Plan detail::Access::prepare_exact(const vurigami::webgpu::Context& owner,const 
 }
 Plan Context::prepare(const Gemm& g,const PrepareOptions& options) const {
     require(impl_!=nullptr,"empty context");const auto problem=validate(g);
-    const bool matrix=impl_->caps.subgroup_matrix && vurigami_layouts::cooperative(g.orientation,g.input_type);
-    const bool direct=!matrix && options.portable_direct;
-    auto candidates=matrix?vurigami_layouts::enumerate(problem):vurigami_layouts::portable_plans(problem);const auto& l=impl_->limits;
-    const vurigami_layouts::Plan* best=nullptr;double best_score=std::numeric_limits<double>::infinity();
-    for(const auto& p:candidates){
-        auto k=p.kernel;
-        if(direct && p.groups!=p.tiles)continue;
-        if(!matrix)vurigami_layouts::portable_geometry(k,direct);
-        if(p.workspace>options.workspace_limit||p.workspace>l.maxStorageBufferBindingSize||p.groups>l.maxComputeWorkgroupsPerDimension||k.shared>l.maxComputeWorkgroupStorageSize||k.threads>l.maxComputeInvocationsPerWorkgroup||k.threads>l.maxComputeWorkgroupSizeX||(p.split_tiles&&(uint64_t(g.m)*g.n+255)/256>l.maxComputeWorkgroupsPerDimension))continue;
-        double score=matrix?vurigami_layouts::score(problem,p,options.warm_cache):vurigami_layouts::portable_score(p,options.warm_cache);
-        if(score<best_score||(score==best_score&&best&&p.id<best->id)){best=&p;best_score=score;}
-    }
+    const auto& l=impl_->limits;
+    const auto best=vurigami_layouts::select_plan(problem,impl_->caps.subgroup_matrix,options.portable_direct,
+        options.warm_cache,l.maxComputeWorkgroupsPerDimension,[&](const vurigami_layouts::Plan& p){
+            const auto& k=p.kernel;
+            if(p.workspace>options.workspace_limit || p.workspace>l.maxStorageBufferBindingSize)return false;
+            return k.shared<=l.maxComputeWorkgroupStorageSize &&
+                   k.threads<=l.maxComputeInvocationsPerWorkgroup && k.threads<=l.maxComputeWorkgroupSizeX &&
+                   (!p.split_tiles || (uint64_t(g.m)*g.n+255)/256<=l.maxComputeWorkgroupsPerDimension);
+        });
     if(!best)throw Error(Status::unsupported_operation,"no legal kernel within shape, workspace and enabled device limits");
-    return detail::Access::prepare_exact(*this,g,*best,direct);
+    return detail::Access::prepare_exact(*this,g,*best,best->kernel.portable() && options.portable_direct);
 }
 Plan::Plan(std::shared_ptr<detail::Plan> p):impl_(std::move(p)){}
 const PlanInfo& Plan::info()const{require(impl_!=nullptr,"empty plan");return impl_->info;}

@@ -33,12 +33,11 @@ static float value(unsigned row, unsigned q, bool left, bool bf) {
 }
 
 static void run(App& app, api::Context& ctx, api::Orientation layout, api::InputType type,
-                bool split, bool direct) {
+                bool split, bool direct, unsigned m=192,unsigned n=32,unsigned k=576,unsigned pad=8) {
     using O = api::Orientation;
     const bool ta=layout==O::TN || layout==O::TT, tb=layout==O::NT || layout==O::TT;
     const bool bf=type==api::InputType::BF16;
-    const unsigned m=192,n=32,k=576;
-    const unsigned lda=(ta?k:m)+8, ldb=(tb?n:k)+16, ldc=m+7;
+    const unsigned lda=(ta?k:m)+pad, ldb=(tb?n:k)+2*pad, ldc=m+7;
     api::Gemm g{m,n,k,lda,ldb,ldc,layout,type};
     api::PrepareOptions options;
     if(!split) options.workspace_limit=0;
@@ -49,9 +48,12 @@ static void run(App& app, api::Context& ctx, api::Orientation layout, api::Input
 #endif
     auto plan=ctx.prepare(g,options);
     const auto& info=plan.info();
-    expect(info.a_bytes==2*lda*(ta?m:k) && info.b_bytes==2*ldb*(tb?k:n),"wrong input extent");
+    expect(info.a_bytes==4*((lda*(ta?m:k)+1)/2) && info.b_bytes==4*((ldb*(tb?k:n)+1)/2),"wrong input extent");
     expect(info.c_bytes==4*ldc*n,"wrong output extent");
     expect(bool(info.split_tiles)==split,"unexpected split");
+    if(m%16 || n%16 || k%16 || lda%8 || ldb%8) {
+        expect(info.kernel.find("edge_")!=std::string::npos && !info.workspace_bytes,"expected guarded tiles");
+    }
     Buffer a(app,info.a_bytes),b(app,info.b_bytes),c(app,info.c_bytes),scratch(app,info.workspace_bytes);
     for(unsigned q=0;q<k;q++) {
         for(unsigned r=0;r<m;r++) {
@@ -108,15 +110,31 @@ int main() try {
     std::cout<<"Vulkan "<<std::hex<<app.properties.deviceID<<std::dec<<std::endl;
 #endif
     using O=api::Orientation;
+    const auto tiny=ctx.prepare({1,3,5});
+    expect(tiny.info().a_bytes==12 && tiny.info().b_bytes==32 && tiny.info().c_bytes==12,
+           "incorrect packed TN shape");
     for(auto o:{O::TN,O::NT,O::NN,O::TT}) {
         for(auto t:{api::InputType::FP16,api::InputType::BF16}) {
+            const auto packed=api::Gemm::packed(19,7,33,o,t);
+            expect(packed.lda==(o==O::TN||o==O::TT?33u:19u) &&
+                   packed.ldb==(o==O::NT||o==O::TT?7u:33u) && packed.ldc==19 &&
+                   packed.orientation==o && packed.input_type==t,"incorrect packed strides");
             run(app,ctx,o,t,true,false);
             run(app,ctx,o,t,false,false);
+            run(app,ctx,o,t,false,false,19,7,33,0);
+            run(app,ctx,o,t,false,false,32,32,64,1);
+            run(app,ctx,o,t,false,false,65,35,17);
 #ifdef TEST_WEBGPU
             run(app,ctx,o,t,false,true);
+            run(app,ctx,o,t,false,true,19,7,33,0);
 #endif
         }
     }
+    run(app,ctx,O::TN,api::InputType::FP16,false,false,1,1,1,0);
+    run(app,ctx,O::NT,api::InputType::BF16,false,false,1,137,63,0);
+    run(app,ctx,O::TT,api::InputType::FP16,false,false,139,1,13,0);
+    // More tiles than a 65535-group dispatch, even for the widest tile.
+    run(app,ctx,O::NN,api::InputType::FP16,false,false,65536*64+1,1,1,0);
     // Exercise automatic selection on devices offering matrix paths too.
 #ifdef TEST_WEBGPU
     auto automatic=app.create_context();
