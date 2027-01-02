@@ -11,5 +11,6 @@ inline bool supports_reduction(const VkPhysicalDeviceLimits& limits) {
            limits.maxComputeWorkGroupSize[0]>=reduction_threads;
 }
 void use_portable(Capabilities&);
-KernelDispatch reduction_dispatch(uint32_t groups);
+KernelDispatch reduction_dispatch(uint32_t groups,bool bda);
+void require_bda(const Capabilities&);
 } // namespace vurigami::detail

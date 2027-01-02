@@ -13,6 +13,10 @@ vec2 unpack_pair(uint bits) {
     // BF16 is the high half of FP32, including the full exponent.
     return uintBitsToFloat(uvec2(bits << 16, bits & 0xffff0000u));
 }
+#ifdef VURIGAMI_BDA
+#extension GL_GOOGLE_include_directive : require
+#include "bda.glsl"
+#else
 layout(push_constant) uniform Shape {
     uint M,N,K,lda,ldb,ldc,tm,tn,tk,mode,parts,groups,slots;
 } p;
@@ -20,6 +24,7 @@ layout(set=0,binding=0,std430) readonly buffer A {uint a[];};
 layout(set=0,binding=1,std430) readonly buffer B {uint b[];};
 layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
 layout(set=0,binding=3,std430) writeonly buffer Scratch {float scratch[];};
+#endif
 shared float sa[TM*16];
 shared float sb[TN*16];
 

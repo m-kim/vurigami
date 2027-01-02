@@ -8,12 +8,17 @@ layout(constant_id=7) const uint INPUT_FORMAT=0;
 const uint ORIENTATION=INPUT_FORMAT & 3u;
 const bool ROWS_FIRST=ORIENTATION==1u || ORIENTATION==3u;
 const bool COLS_FIRST=ORIENTATION==1u || ORIENTATION==2u;
+#ifdef VURIGAMI_BDA
+#extension GL_GOOGLE_include_directive : require
+#include "bda.glsl"
+#else
 layout(push_constant) uniform Shape {
     uint M,N,K,lda,ldb,ldc,tm,tn,tk,mode,parts,groups,slots;
 } p;
 layout(set=0,binding=0,std430) readonly buffer A {uint a[];};
 layout(set=0,binding=1,std430) readonly buffer B {uint b[];};
 layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
+#endif
 shared float sa[TM*16];
 shared float sb[TN*16];
 

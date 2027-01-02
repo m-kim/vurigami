@@ -1,8 +1,14 @@
 #version 460
 layout(local_size_x=256) in;
+#ifdef VURIGAMI_BDA
+#extension GL_GOOGLE_include_directive : require
+#define VURIGAMI_REDUCTION
+#include "bda.glsl"
+#else
 layout(push_constant) uniform Shape {uint M;uint N;uint K;uint lda;uint ldb;uint ldc;uint tm;uint tn;uint tk;uint mode;uint parts;uint groups;uint slots;} p;
 layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
 layout(set=0,binding=3,std430) readonly buffer Scratch {float scratch[];};
+#endif
 void main(){
  uint index=gl_GlobalInvocationID.x;if(index>=p.M*p.N)return;
  uint row=index/p.N,col=index%p.N,tile=(row/p.tm)*(p.N/p.tn)+col/p.tn;

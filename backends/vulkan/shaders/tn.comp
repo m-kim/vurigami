@@ -42,11 +42,17 @@ layout(local_size_x_id=6) in;
 // 0: stage both; 1: direct activation A; 2: direct physical weight B.
 layout(constant_id=7) const uint POLICY=0;
 
+#ifdef VURIGAMI_BDA
+#extension GL_GOOGLE_include_directive : require
+#define VURIGAMI_VECTOR_INPUTS
+#include "bda.glsl"
+#else
 layout(push_constant) uniform Shape {uint M;uint N;uint K;uint lda;uint ldb;uint ldc;uint tm;uint tn;uint tk;uint mode;uint parts;uint groups;uint slots;} p;
 layout(set=0,binding=0,std430) readonly buffer A {uvec4 a[];};
 layout(set=0,binding=1,std430) readonly buffer B {uvec4 b[];};
 layout(set=0,binding=2,std430) writeonly buffer Output {float c[];};
 layout(set=0,binding=3,std430) writeonly buffer Scratch {float scratch[];};
+#endif
 const bool STAGE_A=POLICY!=1,STAGE_B=POLICY!=2;
 layout(constant_id=8) const uint FRAGMENT=16;
 const uint RM=TM/(WM*FRAGMENT),RN=TN/(WN*FRAGMENT),VEC=8;

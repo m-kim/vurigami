@@ -55,7 +55,7 @@
     },
     "shaders/portable.comp": {
       "source": "backends/webgpu/shaders/portable.wgsl",
-      "sha256": "b6fe47b8812aede2c5cb51b0a32f20176190a501eb076eb455c3e98f3361c1b8"
+      "sha256": "5d9441c6ba3db91306f515e1b8680a4922f3f389be33805e62577beeb8101caf"
     },
     "src/portable_spv.inc": {
       "source": "shaders/portable.comp",
@@ -63,11 +63,45 @@
     },
     "shaders/edge.comp": {
       "source": "Guarded portable GEMM for partial tiles and odd input strides",
-      "sha256": "bcb70729f5ce586515f3280e9a5501109085dd15cdbd5d762acdbc66142d7b97"
+      "sha256": "392fbdd63e2003e2e679a9044e4bc725e70c2010a91ac326303c79a7f7608993"
     },
     "src/edge_spv.inc": {
       "source": "shaders/edge.comp",
       "binary_sha256": "68c4617afc0a5964642b0d037f956dd1f269c75dfe42d799585c6861b2ab46b6"
+    },
+    "src/tn_bda_spv.inc": {
+      "source": "shaders/tn.comp",
+      "include": "shaders/bda.glsl",
+      "define": "VURIGAMI_BDA=1",
+      "binary_sha256": "1e2b48c47359f0d38677007ba7630a8984a57a711e74dd9255c5fab26a64f160"
+    },
+    "src/nt_bda_spv.inc": {
+      "source": "shaders/nt.comp",
+      "include": "shaders/bda.glsl",
+      "define": "VURIGAMI_BDA=1",
+      "binary_sha256": "91b65fa33359837e967ba6d949136e5747d9fb1a40daae50f4c0a2910c7b7ca6"
+    },
+    "src/portable_bda_spv.inc": {
+      "source": "shaders/portable.comp",
+      "include": "shaders/bda.glsl",
+      "define": "VURIGAMI_BDA=1",
+      "binary_sha256": "3ec9ede9e7825507b5214670bba092b5c13d7cb1fb841c1f671a39b3e89df9eb"
+    },
+    "src/edge_bda_spv.inc": {
+      "source": "shaders/edge.comp",
+      "include": "shaders/bda.glsl",
+      "define": "VURIGAMI_BDA=1",
+      "binary_sha256": "8f1ddb989879bf12b7ae5ab13fdc3965d52c76e6e6b98b895c3c9b510868122c"
+    },
+    "src/reduce_bda_spv.inc": {
+      "source": "shaders/reduce.comp",
+      "include": "shaders/bda.glsl",
+      "define": "VURIGAMI_BDA=1",
+      "binary_sha256": "e04384e5c2adea5769cf6dd1626bcbc7c97b698ea9a9ca35145ed62dbb5eab04"
+    },
+    "shaders/bda.glsl": {
+      "source": "Vulkan buffer references for the Seismic GEMM argument block",
+      "sha256": "5e6aeb2ed033cd97e789aa4765d355bbe9e456faee63a2200722a6f5f4c952b0"
     }
   },
   "source_path_manifest": "5d4c8c753e207a9f9112ee5935256442221b97ca:backends/vulkan/provenance.json"
